@@ -1486,7 +1486,9 @@ function drawDriveScene(){
         ctx.fillStyle="#241d16";ctx.fill();
       }
     }
-    items.push({seg,sx:sx1,sy:sy1,w:w1,sc:sc1,clip:maxY});
+    const fogF=Math.pow(n/DRAWN,1.6);
+    if(fogF>0.02){ctx.fillStyle="rgba(253,243,216,"+(fogF*0.78).toFixed(3)+")";ctx.fillRect(0,sy2,W,Math.max(1,sy1-sy2));}
+    items.push({seg,sx:sx1,sy:sy1,w:w1,sc:sc1,clip:maxY,fog:fogF});
     maxY=sy1;
   }
   // upright sprites, far to near
@@ -1496,7 +1498,8 @@ function drawDriveScene(){
       if(sp.done||sp.type==="panel"||sp.type==="hole")continue;
       const sx=it.sx+sp.offset*it.w;
       if(it.sy>it.clip+4)continue;
-      drawRoadSprite(sp.type,sx,it.sy,it.sc,it.w);
+      if(it.fog>0.03){ctx.save();ctx.globalAlpha=1-it.fog*0.8;drawRoadSprite(sp.type,sx,it.sy,it.sc,it.w);ctx.restore();}
+      else drawRoadSprite(sp.type,sx,it.sy,it.sc,it.w);
     }
   }
   drawDriveCar(px,isTitle?0:steerVis,baseSeg.curve);
