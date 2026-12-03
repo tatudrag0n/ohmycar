@@ -4,7 +4,7 @@
 const COLLECTION = "rakugaki_dash_distance_scores";
 const PREFIX = "s:";
 const RANKS = ["金", "銀", "銅", "−"];
-const DIFFS = ["easy", "normal", "hard"];
+const DIFFS = ["easy", "normal", "hard", "3d"];
 
 function json(obj, status) {
   return new Response(JSON.stringify(obj), {
@@ -69,7 +69,7 @@ async function createRecord(env, args) {
   const rank = RANKS.includes(v.rank) ? v.rank : "−";
   const diff = DIFFS.includes(v.diff) ? v.diff : "normal";
   const playedAt = typeof v.playedAt === "string" ? v.playedAt.slice(0, 40) : new Date().toISOString();
-  const key = PREFIX + name;
+  const key = PREFIX + (diff === "3d" ? "3d:" : "") + name;
   const existingRaw = await env.SCORES.get(key);
   let existing = null;
   if (existingRaw) { try { existing = JSON.parse(existingRaw); } catch (e) { existing = null; } }
