@@ -521,7 +521,7 @@ input[type=range]::-moz-range-thumb{width:19px;height:19px;border-radius:50%;bac
 
     </div>
     <button id="goBtn" class="btn primary big">🚗 はしる！</button>
-    <p class="foot">タップ / クリック / スペース＝加速 ｜ ↑ / W＝ジャンプ ｜ P＝ポーズ</p>
+    <p class="foot">◀ ▶ ／ A D ／ 画面長押し＝ハンドル ｜ ▼ ／ S ／ スペース＝ブレーキ ｜ P＝ポーズ</p>
   </div>
 </section>
 
@@ -815,11 +815,11 @@ function tireStats(shape,s){
     fuelM:clamp((1.38-round*0.66-(m.flatFrac||0)*0.06)*(m.meanR*s>1?1+0.35*(Math.min(m.meanR*s,2)-1):1),0.72,1.9)};
 }
 function abilityName(ts,meanR,sz){
-  if(ts.spike>=0.42)return "岩砕きブースト";
-  if(meanR*sz>=1.3)return "重量スラム";
-  if(ts.round>=0.75)return "下り着地マスター";
-  if(ts.bridge>=0.55)return "穴わたり";
-  if(ts.bump>=0.6)return "自動ホップ";
+  if(ts.spike>=0.42)return "グリップ＆クイックハンドル";
+  if(meanR*sz>=1.3)return "オフロード耐性";
+  if(ts.bump>=0.55)return "パネルブースト長持ち";
+  if(ts.bridge>=0.55)return "ワイド＆安定";
+  if(ts.round>=0.75)return "最高速＆燃費";
   return "バランス";
 }
 function traitName(ts){
@@ -1295,7 +1295,7 @@ function updateRun(dt,frozen){
       if(v<=2.5){overT+=dt;if(overT>0.7){finishRun();return;}}
     }else{
       const grip=0.72+TS.spike*0.55;
-      const steerRate=2.05*(0.45+0.55*speedPct)*(0.8+TS.spike*0.45);
+      const steerRate=1.5*(0.38+0.62*speedPct)*(0.8+TS.spike*0.45);
       let steer=0;
       if(keys.left)steer-=1;
       if(keys.right)steer+=1;
@@ -1322,7 +1322,7 @@ function updateRun(dt,frozen){
       crashCd=Math.max(0,crashCd-dt);
       posU+=v/3.6*100*dt;dist=posU/100;
       wheelRot=(wheelRot+v*dt*2.4)%360;needleDeg=wheelRot;
-      fuel-=(0.95+v*0.0125)*TS.fuelM*(boosting?1.12:1)*(1+Math.min(0.6,dist/5000))*dt;
+      fuel-=(0.85+v*0.011)*TS.fuelM*(boosting?1.12:1)*(1+Math.min(0.6,dist/5000))*dt;
       const npSeg=Math.floor(posU/SEG);
       if(npSeg!==pSeg){finalizeSegment(pSeg);lastSegIdx=npSeg;}
       resolveSprites(npSeg);
@@ -1351,7 +1351,7 @@ function stepFx(dt){
 function sim(dt){
   boil+=dt*7;
   if(state==="title"){
-    demoU+=dt*2500;titleScroll=demoU/100;
+    demoU+=dt*4200;titleScroll=demoU/100;
     const seg=segments[Math.floor(demoU/SEG)];
     if(seg){const target=clamp(-seg.curve*0.10,-0.5,0.5);demoX+=(target-demoX)*Math.min(1,dt*2.2);}
     if(genDist<demoU/100+2400)ensureCourse(2400+demoU/100);
@@ -1423,7 +1423,7 @@ function drawDriveScene(){
   const sky=ctx.createLinearGradient(0,0,0,H*0.55);
   sky.addColorStop(0,"#8fd0f2");sky.addColorStop(0.75,"#cfeefb");sky.addColorStop(1,"#fdf3d8");
   ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
-  drawSkyParts(pos*0.05);
+  drawSkyParts(pos*0.16);
   const baseIdx=Math.floor(pos/SEG);
   const baseSeg=segments[baseIdx];
   if(!baseSeg){drawDriveCar(px,0,0);return;}
@@ -1468,11 +1468,12 @@ function drawDriveScene(){
     for(const sp of seg.sprites){
       if(sp.done)continue;
       if(sp.type==="panel"){
-        const pw1=w1*0.34,pw2=w2*0.34;
+        const pw1=w1*0.46,pw2=w2*0.46;
         const px1=sx1+sp.offset*w1,px2=sx2+sp.offset*w2;
         ctx.beginPath();
         ctx.moveTo(px1-pw1,sy1);ctx.lineTo(px1+pw1,sy1);ctx.lineTo(px2+pw2,sy2);ctx.lineTo(px2-pw2,sy2);ctx.closePath();
-        ctx.fillStyle=(Math.floor(t*4)%2===0)?"#ffb020":"#ffd34d";ctx.fill();
+        ctx.fillStyle=(Math.floor(t*4)%2===0)?"#ff9d00":"#ffe066";ctx.fill();
+        ctx.save();ctx.shadowColor="#ffb020";ctx.shadowBlur=18;ctx.fill();ctx.restore();
         ctx.strokeStyle=C.ink;ctx.lineWidth=Math.max(1,w1*0.012);ctx.stroke();
         ctx.beginPath();
         ctx.moveTo(px1-pw1*0.5,sy1-(sy1-sy2)*0.25);ctx.lineTo(px1,sy2+(sy1-sy2)*0.2);ctx.lineTo(px1+pw1*0.5,sy1-(sy1-sy2)*0.25);
@@ -1533,7 +1534,7 @@ function rr(x,y,w,h,r){
 }
 function drawDriveCar(px,steer,curve){
   const s=clamp(H/620,0.62,1.25);
-  const cx=W/2+px*W*0.30+jit(7,shake*0.7);
+  const cx=W/2+px*W*0.26+jit(7,shake*0.7);
   const baseY=H*0.965+jit(9,shake*0.7)+(offroad?jit(3,2.4):0);
   const bw=196*s,bh=104*s;
   carScr={x:cx,y:baseY-bh,s:s};
@@ -1578,11 +1579,14 @@ function drawDriveCar(px,steer,curve){
 }
 function drawDriveWheel(cx,cy,r){
   ctx.save();ctx.translate(cx,cy);
-  ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fillStyle="#2c2620";ctx.fill();
-  freePath(0,0,r*0.92,tire,wheelRot,5);
+  ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fillStyle="#241f19";ctx.fill();
+  freePath(0,0,r*0.90,tire,wheelRot,5);
   ctx.fillStyle=tire.color||"#3a332a";ctx.fill();
-  ctx.strokeStyle=C.ink;ctx.lineWidth=Math.max(1.6,r*0.08);ctx.stroke();
-  ctx.beginPath();ctx.arc(0,0,r*0.20,0,Math.PI*2);ctx.fillStyle="#fdf8ec";ctx.fill();ctx.stroke();
+  ctx.strokeStyle="#fdf8ec";ctx.lineWidth=Math.max(1.8,r*0.07);ctx.stroke();
+  ctx.strokeStyle=C.ink;ctx.lineWidth=Math.max(1.2,r*0.035);ctx.stroke();
+  const va=(wheelRot+tire.meta.valveAng0)*Math.PI/180;
+  ctx.beginPath();ctx.arc(Math.cos(va)*r*0.62,Math.sin(va)*r*0.62,r*0.13,0,Math.PI*2);ctx.fillStyle=C.red;ctx.fill();
+  ctx.beginPath();ctx.arc(0,0,r*0.20,0,Math.PI*2);ctx.fillStyle="#fdf8ec";ctx.fill();ctx.strokeStyle=C.ink;ctx.lineWidth=Math.max(1.2,r*0.05);ctx.stroke();
   ctx.restore();
 }
 function drawParticles(){
