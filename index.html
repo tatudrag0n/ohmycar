@@ -2420,7 +2420,7 @@ function createO3D(){
     const wx=cp.x+ch*lat,wz=cp.z-sh*lat;
     const bob=(supportAvg(tire,shapeRot())-1)*(PH?PH.R:0.34)*0.55-landSquash*0.05;
     carG.position.set(wx,cp.y+bob,wz);
-    const heading=cp.h+(isTitle?0:psi)+steerVis*0.05;
+    const heading=cp.h+(isTitle?0:psi)-steerVis*0.05;
     const camHeading=cp.h+(isTitle?0:velAng*0.45+psi*0.55);
     carG.rotation.order="YXZ";
     carG.rotation.y=heading;
@@ -2428,7 +2428,7 @@ function createO3D(){
     carG.rotation.x=Math.atan(gradeNow)*0.8;
     carG.rotation.z=clamp(-steerVis*0.03,-0.05,0.05);
     const spin=-wheelRot*Math.PI/180;
-    for(const w of wheels){w.spinG.rotation.x=spin;if(w.front)w.steerG.rotation.y=steerVis*0.42;}
+    for(const w of wheels){w.spinG.rotation.x=spin;if(w.front)w.steerG.rotation.y=-steerVis*0.42;}
     blob.position.set(wx,cp.y+0.03,wz);
     // camera
     const sf=isTitle?0.45:clamp(v/170,0,1);
