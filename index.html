@@ -1646,7 +1646,7 @@ function rr(x,y,w,h,r){
   ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
 }
 function drawDriveCar(px,steer,curve){
-  const s=clamp(H/620,0.62,1.25);
+  const s=clamp(W/880,0.52,1.1); // size follows screen WIDTH so the car stays proportional to the road
   const cx=W/2+px*W*0.26+jit(7,shake*0.7);
   const supNow=(state==="running"||state==="countdown")?supportAt(tire.pts,wheelRot+180):tire.meta.meanR;
   const bouncePx=clamp((supNow-tire.meta.meanR)*PH.R*46,-6,6)*clamp(v/29,0,1);
