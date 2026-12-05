@@ -772,7 +772,7 @@ function computeMeta(pts){
   let flatRun=0,run=0;for(let k=0;k<144;k++){if(sups[k%72]>=supMax*0.93){run++;flatRun=Math.max(flatRun,run);}else run=0;}
   const flatFrac=clamp(flatRun/72,0,1);
   return{meanR:mean,stdR:sd,circ,supVar,corners:Math.min(corners,30),valveIdx:vi,valveAng0:Math.atan2(pts[vi][1],pts[vi][0])*180/Math.PI,
-    rMin,rMax,rough,spikes,spikeScore,flatFrac,supMin,supMax};
+    rMin,rMax,rough,spikes,spikeScore,flatFrac,supMin,supMax,supMean:sm};
 }
 function buildShape(raw,smooth){
   if(!raw||raw.length<8)return null;
@@ -844,7 +844,8 @@ function physStep(h){
   const kappaRoad=curveNow*KAPPA_K;
   const grade=(courseYAt(posU+300)-courseYAt(posU-300))/600*GRADE_SCALE;
   offroad=Math.abs(playerX)>1;
-  const mu=offroad?PH.muOff:PH.mu;
+  const load=clamp(tireContact/(tire.meta.supMean||1),0.6,1.1);
+  const mu=(offroad?PH.muOff:PH.mu)*load;
   const crr=offroad?PH.crrOff:PH.crr;
   let steer=0;
   if(keys.left)steer-=1;
@@ -924,10 +925,8 @@ let tire;
 })();
 let TS=tireStats(tire,tire.s);
 PH=physParams();
-const wheelR=()=>26*tire.s;
 const WHEEL_OFFSET=60;
-const supportAvg=(shape,rotDeg)=>Math.max(0.22,(supportAt(shape.pts,rotDeg)+supportAt(shape.pts,rotDeg+WHEEL_OFFSET))/2);
-const shapeRot=()=>needleDeg-tire.meta.valveAng0;
+const tireSupport=(rotDeg)=>Math.max(0.22,supportAt(tire.pts,rotDeg));
 const grade=v=>v>=0.8?"S":v>=0.6?"A":v>=0.4?"B":"C";
 function tireSVG(shape,s,size){
   const c=30,r=24;let d="";
@@ -1123,6 +1122,38 @@ let posU=0,wheelRot=0,crashCd=0,lastSegIdx=-1,overT=0;
 const keys={left:false,right:false,brake:false};
 let demoU=0,demoX=0;
 let needleDeg=90;
+let tireContact=1,rotPrev=0;
+let axleY=0,axleVy=0,axleRate=0;
+const AXLE_K=900,AXLE_DAMP=26,AXLE_GAIN=2.2;
+function tireGround(dt){
+  if(!(dt>0))return;
+  const base=tire.meta.supMean||1;
+  let span=wheelRot-rotPrev;if(span<0)span+=360;
+  const n=Math.min(16,Math.max(1,Math.round(span/11)));
+  let sum=0,mn=1e9,mx=-1e9;
+  for(let i=0;i<=n;i++){
+    const sup=tireSupport(rotPrev+span*i/n);
+    sum+=sup;if(sup<mn)mn=sup;if(sup>mx)mx=sup;
+  }
+  rotPrev=wheelRot;
+  const spread=mx-mn,cNow=tireSupport(wheelRot);
+  tireContact=sum/(n+1);
+  axleRate+=((spread/Math.max(1/240,dt))-axleRate)*Math.min(1,dt*12);
+  const steps=Math.min(8,Math.max(1,Math.ceil(dt/0.0125))),h=dt/steps,target=(cNow-base)*AXLE_GAIN;
+  for(let i=0;i<steps;i++){
+    axleVy+=(target-axleY)*AXLE_K*h-axleVy*AXLE_DAMP*h;
+    axleY=clamp(axleY+axleVy*h,-0.35,0.35);
+  }
+  if(state!=="running"||paused)return;
+  if(v>1){
+    v=Math.max(0,v*(1-Math.min(0.02,axleRate*axleRate*4e-5)*dt));
+    shake=Math.max(shake,Math.min(4,spread*24*clamp(v/60,0,1)));
+  }
+  if(spread>0.06&&Math.random()<Math.min(0.3,dt*spread*12)){
+    spawnDust();
+    if(Math.random()<0.35)SFX.rumble();
+  }
+}
 /* ================= DOM refs ================= */
 const hud=$("hud"),bannerEl=$("banner"),countEl=$("count"),toastEl=$("toast"),jumpBtn=$("jumpBtn");
 const distVal=$("distVal"),speedVal=$("speedVal"),fuelFill=$("fuelFill"),fuelPct=$("fuelPct");
@@ -1222,6 +1253,7 @@ function courseYAt(u){
 function startRun(){
   dist=0;v=0;fuel=100;posU=0;playerX=0;steerIn=0;brakeIn=false;steerVis=0;boostT=0;chainN=0;chainT=0;offroad=false;
   latX=0;psi=0;deltaA=0;sliding=false;PH=physParams();
+  tireContact=1;rotPrev=0;axleY=0;axleVy=0;axleRate=0;
   wheelRot=0;crashCd=0;lastSegIdx=-1;overT=0;coasting=false;coastT=0;overDelay=0;
   combo=0;fever=false;feverBlend=0;tapPulse=0;carPulse=0;shake=0;warnT=0;landSquash=0;
   stats={maxV:0,maxChain:0,panels:0,cans:0,dodged:0,crashes:0};
@@ -1403,6 +1435,7 @@ function sim(dt){
     const seg=segments[Math.floor(demoU/SEG)];
     if(seg){const target=clamp(-seg.curve*0.10,-0.5,0.5);demoX+=(target-demoX)*Math.min(1,dt*2.2);}
     if(genDist<demoU/100+2400)ensureCourse(2400+demoU/100);
+    wheelRot=(wheelRot+(42/PH.R)*dt*180/Math.PI)%360;needleDeg=wheelRot;
   }
   else if(state==="countdown"){
     cd-=dt;const c=Math.ceil(cd);
@@ -1414,6 +1447,7 @@ function sim(dt){
   else if(state==="over"){
     v=Math.max(0,v-150*dt);posU+=v/3.6*100*dt;dist=posU/100;wheelRot=(wheelRot+v*dt*2.2)%360;needleDeg=wheelRot;
   }
+  tireGround(dt);
   stepFx(dt);
   engineUpdate((state==="running"||state==="countdown")?v:0,(state==="running"||state==="countdown")&&!paused);
 }
@@ -1586,14 +1620,20 @@ function rr(x,y,w,h,r){
 function drawDriveCar(px,steer,curve){
   const s=clamp(H/620,0.62,1.25);
   const cx=W/2+px*W*0.26+jit(7,shake*0.7);
-  const supNow=(state==="running"||state==="countdown")?supportAt(tire.pts,wheelRot+180):tire.meta.meanR;
-  const bouncePx=clamp((supNow-tire.meta.meanR)*PH.R*46,-6,6)*clamp(v/29,0,1);
-  const baseY=H*0.965+jit(9,shake*0.7)+(offroad?jit(3,2.4):0)+bouncePx;
+  const baseY=H*0.965+jit(9,shake*0.7)+(offroad?jit(3,2.4):0);
   const bw=196*s,bh=104*s;
   carScr={x:cx,y:baseY-bh,s:s};
   ctx.save();
   ctx.translate(cx,baseY);
   ctx.rotate(steer*0.045+clamp(curve,-6,6)*0.002);
+  // shadow
+  ctx.beginPath();ctx.ellipse(0,4*s,bw*0.56,10*s,0,0,Math.PI*2);ctx.fillStyle="rgba(51,41,31,.28)";ctx.fill();
+  // wheels (the player's drawn tire!)
+  const wr=bh*0.52;
+  const lift=clamp(axleY,-0.35,0.35)*wr;
+  drawDriveWheel(-bw*0.46,-wr*0.30-lift,wr);
+  drawDriveWheel(bw*0.46,-wr*0.30-lift,wr);
+  ctx.translate(0,-lift*0.55);
   // boost flames
   if(boostT>0){
     const fl=(26+Math.random()*22)*s;
@@ -1602,12 +1642,6 @@ function drawDriveCar(px,steer,curve){
     ctx.beginPath();ctx.moveTo(-bw*0.16,0);ctx.lineTo(0,fl);ctx.lineTo(bw*0.16,0);ctx.closePath();
     ctx.fillStyle="rgba(255,214,80,.9)";ctx.fill();
   }
-  // shadow
-  ctx.beginPath();ctx.ellipse(0,4*s,bw*0.56,10*s,0,0,Math.PI*2);ctx.fillStyle="rgba(51,41,31,.28)";ctx.fill();
-  // wheels (the player's drawn tire!)
-  const wr=bh*0.52;
-  drawDriveWheel(-bw*0.46,-wr*0.30,wr);
-  drawDriveWheel(bw*0.46,-wr*0.30,wr);
   // body (rear view)
   ctx.beginPath();
   const by=-bh;
