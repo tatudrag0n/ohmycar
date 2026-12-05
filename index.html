@@ -516,7 +516,7 @@ input[type=range]::-moz-range-thumb{width:19px;height:19px;border-radius:50%;bac
       <b class="p">PERFECT</b>＝大加速＋燃料回復 ／ <b class="g">GOOD</b>＝小加速 ／ <b class="m">MISS</b>＝ブレーキ＆燃料−8<br>
       <b class="j">ジャンプ</b>＝右下ボタン / ↑キー（燃料−3・空中は燃費◎） ／ <b class="b">boost矢印</b>＝加速 ／ 坂＝大ジャンプ<br>
       コンボ<b class="f">×8でFEVER!</b> ／ 道は650mごとに 平地→ガタガタ→穴ぼこ と変わる<br>
-      <b class="b">トゲ</b>はグリップ：カーブで流されにくく、ハンドルもキレる ／ <b class="p">まるい形</b>は燃費◎で最高速も伸びる ／ <b class="g">デカいタイヤ</b>は路肩（オフロード）でも減速しにくい ／ <b class="b">ダッシュパネル</b>はカーブの内側に光ってる：踏むと加速、連続で踏むとチェーン ／ <b class="g">燃料缶</b>は拾うと燃料+14 ／ 岩・コーン・穴に当たると大減速 ／ 操作：◀▶・AD・画面タップ長押し＝ハンドル、▼・S・スペース＝ブレーキ ／ メダル 銅500m・銀1200m・金2200m
+      <b class="b">トゲ</b>はグリップ：カーブで流されにくく、ハンドルもキレる ／ <b class="p">まるい形</b>は燃費◎で最高速も伸びる ／ <b class="g">デカいタイヤ</b>は路肩（オフロード）でも減速しにくい ／ <b class="b">ダッシュパネル</b>はカーブの内側に光ってる：踏むと加速、連続で踏むとチェーン ／ <b class="g">燃料缶</b>は拾うと燃料+14 ／ 岩・コーン・穴に当たると大減速 ／ 操作：◀▶・AD・画面タップ長押し＝ハンドル、▼・S・スペース＝ブレーキ（踏みながらハンドルを切るとドリフト！ 綺麗に立て直すとブースト） ／ メダル 銅500m・銀1200m・金2200m
     </p>
 
     </div>
@@ -547,6 +547,7 @@ input[type=range]::-moz-range-thumb{width:19px;height:19px;border-radius:50%;bac
         <div class="tstat"><div class="k"><span>🏁 さいこう速</span><span class="grade" id="gSpeed">B</span></div><div class="bar"><div class="fill" id="fSpeed" style="background:linear-gradient(90deg,var(--orange),var(--red))"></div></div><div class="hint">ふっくら大きい形ほど最高速アップ</div></div>
         <div class="tstat"><div class="k"><span>⚡ かそく</span><span class="grade" id="gAccel">B</span></div><div class="bar"><div class="fill" id="fAccel" style="background:linear-gradient(90deg,var(--sky),var(--blue))"></div></div><div class="hint">小さめ・シャープな形ほど加速がするどい</div></div>
         <div class="tstat"><div class="k"><span>⛽ ねんぴ</span><span class="grade" id="gFuel">B</span></div><div class="bar"><div class="fill" id="fFuel" style="background:linear-gradient(90deg,#7cc97f,var(--green))"></div></div><div class="hint">円形度（まるさ）が高いほど燃料が長もち</div></div>
+        <div class="tstat"><div class="k"><span>🌀 まがりやすさ</span><span class="grade" id="gCorner">B</span></div><div class="bar"><div class="fill" id="fCorner" style="background:linear-gradient(90deg,#4fc3e8,var(--purple))"></div></div><div class="hint">まるい形ほどグリップ／トゲはキレるが限界で流れやすい（ドリフト向き）</div></div>
         <div class="tstat"><div class="k"><span>💥 とくしゅ（岩砕き・穴渡り・跳ね）</span><span class="grade" id="gHop">C</span></div><div class="bar"><div class="fill" id="fHop" style="background:linear-gradient(90deg,var(--magenta),#b03ad6)"></div></div><div class="hint">トゲは岩を砕く／広い面は穴をわたる／凹凸は障害物をポン！ 道のゾーンで有利が変わる</div></div>
         <canvas id="previewCv"></canvas>
       </div>
@@ -809,7 +810,13 @@ function tireStats(shape,s){
   const rough=clamp((m.rough||0)*5.5,0,1);
   const bridge=clamp(m.meanR*s*(0.55+0.45*(m.flatFrac||0)),0,1);
   const bump=clamp((m.supVar*2.0+m.stdR*2.2+m.corners*0.012)*0.8+spike*0.35,0,1);
-  return{size,round,bump,spike,rough,bridge,flatFrac:m.flatFrac||0,meanR:m.meanR,circ:m.circ,
+  const tread=clamp((m.corners||0)/16,0,1);
+  const gripOn=8+round*5.0+spike*1.6+tread*1.2-rough*2.4+size*1.4;
+  const yawK=0.82+spike*0.42+round*0.06-size*0.16;
+  const slipSat=0.17+round*0.08-spike*0.07+size*0.02;
+  const gripOff=gripOn*(0.55+spike*0.35+rough*0.20);
+  const corner=clamp((gripOn-9.5)/7*0.6+(yawK-0.78)/0.45*0.4,0,1);
+  return{size,round,bump,spike,rough,bridge,gripOn,gripOff,yawK,slipSat,corner,flatFrac:m.flatFrac||0,meanR:m.meanR,circ:m.circ,
     vmax:108+size*72+round*14,
     accel:clamp(0.74+(1-size)*0.5+spike*0.32,0.74,1.56),
     fuelM:clamp((1.38-round*0.66-(m.flatFrac||0)*0.06)*(m.meanR*s>1?1+0.35*(Math.min(m.meanR*s,2)-1):1),0.72,1.9)};
@@ -829,6 +836,7 @@ function physParams(){
   const mu=(0.92+TS.spike*0.55+tread*0.28)*(1-TS.rough*0.06);
   const crr=clamp(0.011+(1-TS.round)*0.045+TS.spike*0.008,0.010,0.058);
   return{R,m:720+900*R*R,mu,
+    gripOn:TS.gripOn,gripOff:TS.gripOff,yawK:TS.yawK,slipSat:TS.slipSat,
     muOff:mu*0.55+TS.rough*0.12+(rs>1?0.06:0),
     crr,crrOff:crr*(rs>1.05?2.2:3.4),
     cdA:0.60+TS.size*0.18+(rs-0.35)*0.05,
@@ -836,7 +844,7 @@ function physParams(){
 }
 let PH=null;
 let latX=0,psi=0,velAng=0,yawCur=0,wasDrift=false,deltaA=0,sliding=false,physPower=0;
-let carX=0,carZ=0,carH=0,vF=0,vL=0,refI=0;
+let carX=0,carZ=0,carH=0,vF=0,vL=0,refI=0,driftOn=false,driftTime=0,boostCd=0;
 let CTRx=[0],CTRz=[0],CTRhh=[0];
 function ensureCTR(n){
   while(CTRx.length<=n){
@@ -902,7 +910,7 @@ function physStep(h){
   }else if(coasting){
     F-=Math.min(mu*m*GRAV*0.5,m*4.2)*(vms>0.05?1:0);
   }
-  if(keys.brake||brakeIn)F-=Math.min(mu*m*GRAV*0.85,m*7.5)*(vms>0.05?1:0);
+  if(keys.brake||brakeIn)F-=Math.min(mu*m*GRAV*0.85,m*7.5)*(vms>0.05?1:0)*(driftOn?0.35:1);
   F-=0.5*RHO*PH.cdA*vms*Math.abs(vms);
   F-=crr*m*GRAV*(vms>0.02?1:0);
   F-=m*GRAV*grade;
@@ -912,25 +920,41 @@ function physStep(h){
   if(nv<0)nv=0;
   vF=nv;
   const spd=Math.hypot(vF,vL);
-  const yawCmd=steer*(2.3-1.5*clamp(spd/47,0,1))*(0.85+TS.spike*0.30);
+  const slipPrev=Math.atan2(vL,Math.max(Math.abs(vF),0.1));
+  const braking=keys.brake||brakeIn;
+  if(!driftOn&&braking&&Math.abs(steer)>0.4&&vF>11){driftOn=true;addText("ドリフト！","#ff9f43",30,-30);}
+  if(driftOn&&((!braking&&Math.abs(slipPrev)<0.10)||vF<6))driftOn=false;
+  const yawCmd=steer*(2.3-1.5*clamp(spd/47,0,1))*PH.yawK*(driftOn?1.35:1);
   yawCur+=(yawCmd-yawCur)*Math.min(1,h/0.08);
   const dH=-yawCur*h;
   carH+=dH;
+  if(Math.abs(slipPrev)>0.10){
+    const ex=Math.min(Math.abs(slipPrev),0.55)-0.10;
+    const intoSlide=steer!==0&&Math.sign(steer)===-Math.sign(slipPrev);
+    carH+=Math.sign(slipPrev)*ex*(intoSlide?1.6:-1.2)*h;
+  }
   vL+=vF*dH;
   const slip=Math.atan2(vL,Math.max(Math.abs(vF),0.1));
-  let grip=(10+mu*4)*(offroad?0.55:1);
-  grip*=clamp(1-Math.max(0,Math.abs(slip)-0.20)*2.0,0.45,1);
+  let grip=offroad?PH.gripOff:PH.gripOn;
+  grip*=clamp(1-Math.max(0,Math.abs(slipPrev)-(PH.slipSat-0.08))*1.6,0.45,1);
+  if(driftOn)grip*=0.38;
   const vL0=vL;
   vL*=Math.exp(-grip*h);
   if(vF>0)vF=Math.sqrt(Math.max(0,vF*vF-(vL0*vL0-vL*vL)*0.5));
   sliding=Math.abs(slip)>0.16&&spd>7;
-  if(wasDrift&&Math.abs(slip)<0.07&&vF>10)boostT=Math.max(boostT,0.7);
-  wasDrift=Math.abs(slip)>0.20;
+  if(Math.abs(slip)>0.25)driftTime+=h;else if(Math.abs(slip)<0.10)driftTime=Math.max(0,driftTime-h*2);
+  boostCd=Math.max(0,boostCd-h);
+  if(wasDrift&&Math.abs(slip)<0.07&&vF>10&&boostCd<=0){boostT=Math.max(boostT,clamp(0.3+driftTime*0.5,0.3,1.2));boostCd=2.5;driftTime=0;}
+  wasDrift=Math.abs(slip)>0.25;
   const fx=-Math.sin(carH),fz=-Math.cos(carH),rx=Math.cos(carH),rz=-Math.sin(carH);
   carX+=(fx*vF+rx*vL)*h;
   carZ+=(fz*vF+rz*vL)*h;
   v=Math.hypot(vF,vL)*3.6;
   projectCar();
+  if(Math.abs(latX)>14){
+    carX=CTRx[refI];carZ=CTRz[refI];carH=CTRhh[refI];vL=0;vF*=0.5;driftOn=false;
+    projectCar();addText("コース復帰","#4a90d9",26,0);
+  }
   wheelRot=(wheelRot+vF/PH.R*h*180/Math.PI)%360;needleDeg=wheelRot;
   boostT=Math.max(0,boostT-h);
   chainT=Math.max(0,chainT-h);if(chainT<=0)chainN=0;
@@ -1279,7 +1303,7 @@ function startRun(){
   texts.length=0;puffs.length=0;dust.length=0;confetti.length=0;bursts.length=0;skids.length=0;
   crossedRanks=new Set();
   buildCourse();
-  CTRx=[0];CTRz=[0];CTRhh=[0];carX=0;carZ=0;carH=0;vF=0;vL=0;refI=0;
+  CTRx=[0];CTRz=[0];CTRhh=[0];carX=0;carZ=0;carH=0;vF=0;vL=0;refI=0;driftOn=false;driftTime=0;boostCd=0;
   bestAtStart=best;recordPassed=false;nextMile=500;
   lastDistShown=-1;lastSpeedShown=-1;lastFuelBucket="";
   cd=3.4;lastCd=4;paused=false;
@@ -1774,7 +1798,7 @@ function updateEdStats(){
   const ok=!!editShape;
   $("saveBtn").disabled=!ok;$("saveRunBtn").disabled=!ok;
   if(!ok){
-    ["Speed","Accel","Fuel","Hop"].forEach(k=>{$("f"+k).style.width="0%";$("g"+k).textContent="—";});
+    ["Speed","Accel","Fuel","Hop","Corner"].forEach(k=>{$("f"+k).style.width="0%";$("g"+k).textContent="—";});
     $("edReadout").innerHTML='<span class="ro-chip">もっと大きく、好きな形をひと筆で！</span>';
     edDirty=false;return;
   }
@@ -1785,7 +1809,7 @@ function updateEdStats(){
     $("sizeRange").value=editS;syncSliderLabels();
   }
   const st=tireStats(editShape,editS);
-  const rows=[["Speed",st.size],["Accel",clamp((st.accel-0.74)/0.82,0,1)],["Fuel",st.round],["Hop",Math.max(st.bump,st.spike,st.bridge)]];
+  const rows=[["Speed",st.size],["Accel",clamp((st.accel-0.74)/0.82,0,1)],["Fuel",st.round],["Corner",st.corner],["Hop",Math.max(st.bump,st.spike,st.bridge)]];
   rows.forEach(r=>{$("f"+r[0]).style.width=Math.round(r[1]*100)+"%";$("g"+r[0]).textContent=grade(r[1]);});
   const m=editShape.meta;
   $("edReadout").innerHTML=
