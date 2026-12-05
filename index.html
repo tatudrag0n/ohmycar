@@ -1665,31 +1665,54 @@ function drawDriveCar(px,steer,curve){
     ctx.fillStyle="rgba(255,214,80,.9)";ctx.fill();
   }
   // shadow
-  ctx.beginPath();ctx.ellipse(0,4*s,bw*0.56,10*s,0,0,Math.PI*2);ctx.fillStyle="rgba(51,41,31,.28)";ctx.fill();
-  // wheels (the player's drawn tire!)
-  const wr=bh*0.52;
-  drawDriveWheel(-bw*0.46,-wr*0.30,wr);
-  drawDriveWheel(bw*0.46,-wr*0.30,wr);
-  // body (rear view)
+  ctx.beginPath();ctx.ellipse(0,4*s,bw*0.60,10*s,0,0,Math.PI*2);ctx.fillStyle="rgba(51,41,31,.28)";ctx.fill();
+  // wheels first (the body occludes their tops, arches frame them)
+  const wr=bh*0.30,wx=bw*0.34,wcy=-wr*0.45;
+  drawDriveWheel(-wx,wcy,wr);
+  drawDriveWheel(wx,wcy,wr);
+  // body (rear view) with wheel-arch notches along the bottom edge
+  const by=-bh,wrA=wr*1.12;
   ctx.beginPath();
-  const by=-bh;
   ctx.moveTo(-bw/2,0);ctx.lineTo(-bw/2,by+bh*0.42);
   ctx.quadraticCurveTo(-bw/2,by+bh*0.10,-bw*0.30,by+bh*0.06);
   ctx.lineTo(bw*0.30,by+bh*0.06);ctx.quadraticCurveTo(bw/2,by+bh*0.10,bw/2,by+bh*0.42);
-  ctx.lineTo(bw/2,0);ctx.closePath();
+  ctx.lineTo(bw/2,0);
+  ctx.lineTo(wx+wrA,0);ctx.arc(wx,0,wrA,0,Math.PI,true);
+  ctx.lineTo(-wx+wrA,0);ctx.arc(-wx,0,wrA,0,Math.PI,true);
+  ctx.closePath();
   ctx.fillStyle=C.red;ctx.fill();ctx.strokeStyle=C.ink;ctx.lineWidth=3.4*s;ctx.stroke();
-  // cabin / rear window
+  // roof highlight + antenna
+  ctx.beginPath();ctx.moveTo(-bw*0.26,by+bh*0.075);ctx.lineTo(bw*0.26,by+bh*0.075);ctx.strokeStyle="rgba(253,248,236,.5)";ctx.lineWidth=2.2*s;ctx.stroke();
+  ctx.beginPath();ctx.moveTo(bw*0.30,by+bh*0.07);ctx.lineTo(bw*0.36,by-bh*0.10);ctx.strokeStyle=C.ink;ctx.lineWidth=2*s;ctx.stroke();
+  ctx.beginPath();ctx.arc(bw*0.36,by-bh*0.10,2.6*s,0,Math.PI*2);ctx.fillStyle=C.ink;ctx.fill();
+  // side mirrors
+  ctx.fillStyle=C.red;ctx.strokeStyle=C.ink;ctx.lineWidth=2.2*s;
+  rr(-bw*0.60,by+bh*0.30,bw*0.13,bh*0.15,4*s);ctx.fill();ctx.stroke();
+  rr(bw*0.47,by+bh*0.30,bw*0.13,bh*0.15,4*s);ctx.fill();ctx.stroke();
+  ctx.fillStyle="#bfe6f7";
+  rr(-bw*0.585,by+bh*0.325,bw*0.10,bh*0.10,3*s);ctx.fill();
+  rr(bw*0.485,by+bh*0.325,bw*0.10,bh*0.10,3*s);ctx.fill();
+  // cabin / rear window with wiper
   ctx.beginPath();
   ctx.moveTo(-bw*0.31,by+bh*0.40);ctx.lineTo(-bw*0.24,by+bh*0.13);ctx.lineTo(bw*0.24,by+bh*0.13);ctx.lineTo(bw*0.31,by+bh*0.40);ctx.closePath();
   ctx.fillStyle="#bfe6f7";ctx.fill();ctx.strokeStyle=C.ink;ctx.lineWidth=2.6*s;ctx.stroke();
-  // tail lights
-  ctx.fillStyle="#ffd34d";
-  rr(-bw*0.44,by+bh*0.52,bw*0.17,bh*0.13,4*s);ctx.fill();ctx.strokeStyle=C.ink;ctx.lineWidth=2*s;ctx.stroke();
-  rr(bw*0.27,by+bh*0.52,bw*0.17,bh*0.13,4*s);ctx.fill();ctx.stroke();
+  ctx.beginPath();ctx.moveTo(bw*0.05,by+bh*0.385);ctx.lineTo(bw*0.20,by+bh*0.17);ctx.strokeStyle="rgba(51,41,31,.55)";ctx.lineWidth=2.4*s;ctx.stroke();
+  // tail lights (red pills with an amber end)
+  for(const sgn of [-1,1]){
+    const lx=sgn<0?-bw*0.45:bw*0.24;
+    ctx.fillStyle="#ff5030";rr(lx,by+bh*0.50,bw*0.21,bh*0.13,4*s);ctx.fill();ctx.strokeStyle=C.ink;ctx.lineWidth=2*s;ctx.stroke();
+    ctx.fillStyle="#ffb020";rr(sgn<0?lx:lx+bw*0.145,by+bh*0.50,bw*0.065,bh*0.13,3*s);ctx.fill();
+  }
   // plate
-  ctx.fillStyle="#fdf8ec";rr(-bw*0.13,by+bh*0.55,bw*0.26,bh*0.24,3*s);ctx.fill();ctx.strokeStyle=C.ink;ctx.lineWidth=2*s;ctx.stroke();
+  ctx.fillStyle="#fdf8ec";rr(-bw*0.13,by+bh*0.52,bw*0.26,bh*0.24,3*s);ctx.fill();ctx.strokeStyle=C.ink;ctx.lineWidth=2*s;ctx.stroke();
   ctx.fillStyle=C.ink;ctx.font="900 "+Math.round(bh*0.17)+"px 'M PLUS Rounded 1c',sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
-  ctx.fillText("らく",0,by+bh*0.68);
+  ctx.fillText("らく",0,by+bh*0.65);
+  // bumper band between the wheels + exhaust
+  ctx.beginPath();ctx.moveTo(-wx+wrA*0.4,-bh*0.17);ctx.lineTo(wx-wrA*0.4,-bh*0.17);ctx.lineTo(wx-wrA*0.4,0);ctx.lineTo(-wx+wrA*0.4,0);ctx.closePath();
+  ctx.fillStyle="rgba(51,41,31,.20)";ctx.fill();
+  ctx.beginPath();ctx.moveTo(-wx+wrA*0.4,-bh*0.17);ctx.lineTo(wx-wrA*0.4,-bh*0.17);ctx.strokeStyle=C.ink;ctx.lineWidth=2.2*s;ctx.stroke();
+  ctx.fillStyle="#9aa0a6";rr(bw*0.16,-bh*0.11,bw*0.12,bh*0.075,3*s);ctx.fill();ctx.strokeStyle=C.ink;ctx.lineWidth=1.8*s;ctx.stroke();
+  ctx.beginPath();ctx.ellipse(bw*0.265,-bh*0.072,bw*0.026,bh*0.024,0,0,Math.PI*2);ctx.fillStyle=C.ink;ctx.fill();
   ctx.restore();
 }
 function drawDriveWheel(cx,cy,r){
