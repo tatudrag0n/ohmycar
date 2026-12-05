@@ -1632,11 +1632,15 @@ function drawDriveCar(px,steer,curve){
 }
 function drawDriveWheel(cx,cy,r){
   ctx.save();ctx.translate(cx,cy);
-  ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fillStyle="#241f19";ctx.fill();
-  freePath(0,0,r*0.90,tire,wheelRot,5);
-  ctx.fillStyle=tire.color||"#3a332a";ctx.fill();
-  ctx.strokeStyle="#fdf8ec";ctx.lineWidth=Math.max(1.8,r*0.07);ctx.stroke();
-  ctx.strokeStyle=C.ink;ctx.lineWidth=Math.max(1.2,r*0.035);ctx.stroke();
+  // the drawn shape IS the silhouette: no backing disc, strong outline
+  freePath(0,0,r,tire,wheelRot,5);
+  ctx.fillStyle=tire.color||"#33302a";ctx.fill();
+  ctx.lineJoin="round";
+  ctx.strokeStyle=C.ink;ctx.lineWidth=Math.max(2.2,r*0.10);ctx.stroke();
+  ctx.strokeStyle="#fdf8ec";ctx.lineWidth=Math.max(1.4,r*0.045);ctx.stroke();
+  freePath(0,0,r*0.70,tire,wheelRot,5);
+  ctx.fillStyle="rgba(253,248,236,.13)";ctx.fill();
+  ctx.strokeStyle="rgba(253,248,236,.30)";ctx.lineWidth=Math.max(1,r*0.03);ctx.stroke();
   const va=(wheelRot+tire.meta.valveAng0)*Math.PI/180;
   ctx.beginPath();ctx.arc(Math.cos(va)*r*0.62,Math.sin(va)*r*0.62,r*0.13,0,Math.PI*2);ctx.fillStyle=C.red;ctx.fill();
   ctx.beginPath();ctx.arc(0,0,r*0.20,0,Math.PI*2);ctx.fillStyle="#fdf8ec";ctx.fill();ctx.strokeStyle=C.ink;ctx.lineWidth=Math.max(1.2,r*0.05);ctx.stroke();
