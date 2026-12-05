@@ -1157,7 +1157,7 @@ function buildRuler(){
 function layoutRuler(){rulerMarks.forEach(m=>{m.el.style.left=clamp(m.m/rulerMax*100,0,100)+"%";});}
 
 /* ================= course (pseudo-3D) ================= */
-const SEG=200,DRAWN=110,CAMH=1020,ROADW=2150,CAMD=0.84;
+const SEG=200,DRAWN=110,CAMH=880,ROADW=820,CAMD=0.84;
 let segments=[],courseEndY=0,genDist=0,nextFuelAt=420;
 let rngState=20261203;
 function rnd(){rngState|=0;rngState=rngState+0x6D2B79F5|0;let x=Math.imul(rngState^rngState>>>15,1|rngState);x=x+Math.imul(x^x>>>7,61|x)^x;return((x^x>>>14)>>>0)/4294967296;}
@@ -1478,6 +1478,13 @@ function drawDriveScene(){
   const baseFrac=(pos%SEG)/SEG;
   const camY=courseYAt(pos)+CAMH;
   const horizon=H*0.5;
+  // camera dynamics: FOV widens with speed, scene banks into curves
+  const sf=isTitle?0.5:clamp(v/170,0,1);
+  const camdEff=CAMD*(1-0.14*sf);
+  const roll=clamp(baseSeg.curve,-6.5,6.5)*0.0052*(0.35+0.65*sf);
+  ctx.save();
+  ctx.translate(W/2,horizon);ctx.rotate(roll);ctx.translate(-W/2,-horizon);
+  ctx.fillStyle="#9cc97f";ctx.fillRect(-80,horizon-40,W+160,H*1.25);
   let x=0,dx=-(baseFrac*baseSeg.curve);
   let maxY=H*1.02;
   const items=[];
@@ -1485,7 +1492,7 @@ function drawDriveScene(){
     const seg=segments[baseIdx+n];if(!seg)break;
     const seg2=segments[baseIdx+n+1]||seg;
     const z1=n*SEG-baseFrac*SEG+SEG,z2=z1+SEG;
-    const sc1=CAMD/Math.max(30,z1),sc2=CAMD/Math.max(30,z2);
+    const sc1=camdEff/Math.max(30,z1),sc2=camdEff/Math.max(30,z2);
     const cx1=px*ROADW-x,cx2=px*ROADW-x-dx;
     const sx1=W/2-sc1*cx1*W/2,sx2=W/2-sc2*cx2*W/2;
     const sy1=horizon-sc1*(seg.y-camY)*H/2,sy2=horizon-sc2*(seg2.y-camY)*H/2;
@@ -1536,12 +1543,22 @@ function drawDriveScene(){
     }
     const fogF=Math.pow(n/DRAWN,1.6);
     if(fogF>0.02){ctx.fillStyle="rgba(253,243,216,"+(fogF*0.78).toFixed(3)+")";ctx.fillRect(0,sy2,W,Math.max(1,sy1-sy2));}
-    items.push({seg,sx:sx1,sy:sy1,w:w1,sc:sc1,clip:maxY,fog:fogF});
+    items.push({seg,sx:sx1,sy:sy1,w:w1,sc:sc1,clip:maxY,fog:fogF,gi:baseIdx+n});
     maxY=sy1;
   }
   // upright sprites, far to near
   for(let i=items.length-1;i>=0;i--){
     const it=items[i];if(!it)continue;
+    // roadside objects (deterministic per segment): the flow that sells speed
+    const rh=hashN(it.gi*3+1);
+    if((rh<0.38||it.gi%5===0)&&it.sy<=it.clip+4){
+      const side=it.gi%5===0?(it.gi%10===0?-1:1):(hashN(it.gi*3+2)<0.5?-1:1);
+      const off=side*(1.45+hashN(it.gi*7+5)*0.60);
+      const tp=hashN(it.gi*5+3);
+      const rsx=it.sx+off*it.w;
+      if(it.fog>0.03){ctx.save();ctx.globalAlpha=1-it.fog*0.8;drawRoadsideSprite(tp<0.62?"tree":tp<0.86?"sign":"lamp",rsx,it.sy,it.sc);ctx.restore();}
+      else drawRoadsideSprite(tp<0.62?"tree":tp<0.86?"sign":"lamp",rsx,it.sy,it.sc);
+    }
     for(const sp of it.seg.sprites){
       if(sp.done||sp.type==="panel"||sp.type==="hole")continue;
       const sx=it.sx+sp.offset*it.w;
@@ -1551,6 +1568,51 @@ function drawDriveScene(){
     }
   }
   drawDriveCar(px,isTitle?0:steerVis,baseSeg.curve);
+  ctx.restore();
+  // speed streaks at the screen edges when fast
+  if(!isTitle&&v>92){
+    const sa=clamp((v-92)/78,0,1)*0.16;
+    ctx.strokeStyle="rgba(255,255,255,"+sa.toFixed(3)+")";
+    ctx.lineWidth=2;ctx.lineCap="round";
+    const flow=(dist*9)%(H+160);
+    for(let i=0;i<10;i++){
+      const hh=hashN(i*17+3);
+      const lx=i%2===0?hh*W*0.13:W-hh*W*0.13;
+      const ly=((hh*H*3+flow*(1+hh*0.7))%(H+160))-80;
+      const ln=26+sf*120*(0.5+hh*0.5);
+      ctx.beginPath();ctx.moveTo(lx,ly);ctx.lineTo(lx,ly+ln);ctx.stroke();
+    }
+  }
+}
+function hashN(n){const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);}
+function drawRoadsideSprite(type,sx,baseY,sc){
+  const u=sc*W/2; // pixels per world unit (same convention as drawRoadSprite)
+  ctx.save();
+  if(type==="tree"){
+    const w=430*u,h=600*u;
+    ctx.fillStyle="#7a5c38";ctx.fillRect(sx-w*0.055,baseY-h*0.42,w*0.11,h*0.42);
+    ctx.beginPath();
+    ctx.arc(sx,baseY-h*0.68,w*0.34,0,Math.PI*2);
+    ctx.arc(sx-w*0.24,baseY-h*0.52,w*0.22,0,Math.PI*2);
+    ctx.arc(sx+w*0.24,baseY-h*0.52,w*0.22,0,Math.PI*2);
+    ctx.fillStyle="#4e9b47";ctx.fill();ctx.strokeStyle=C.ink;ctx.lineWidth=Math.max(1.2,15*u);ctx.stroke();
+    ctx.beginPath();ctx.arc(sx-w*0.10,baseY-h*0.74,w*0.05,0,Math.PI*2);ctx.fillStyle=C.red;ctx.fill();
+    ctx.beginPath();ctx.arc(sx+w*0.14,baseY-h*0.60,w*0.05,0,Math.PI*2);ctx.fillStyle=C.orange;ctx.fill();
+  }else if(type==="sign"){
+    const w=330*u,h=430*u;
+    ctx.fillStyle="#8a8f96";ctx.fillRect(sx-w*0.045,baseY-h,w*0.09,h);
+    ctx.fillStyle=C.blue;rr(sx-w/2,baseY-h,w,w*0.72,w*0.10);ctx.fill();
+    ctx.strokeStyle=C.ink;ctx.lineWidth=Math.max(1.2,20*u);rr(sx-w/2,baseY-h,w,w*0.72,w*0.10);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(sx-w*0.26,baseY-h+w*0.36);ctx.lineTo(sx+w*0.05,baseY-h+w*0.36);ctx.lineTo(sx-w*0.08,baseY-h+w*0.13);ctx.closePath();
+    ctx.fillStyle="#fdf8ec";ctx.fill();
+  }else{ // lamp post
+    const w=300*u,h=560*u;
+    ctx.strokeStyle="#5d5648";ctx.lineWidth=Math.max(1.4,20*u);ctx.lineCap="round";
+    ctx.beginPath();ctx.moveTo(sx,baseY);ctx.lineTo(sx,baseY-h);ctx.lineTo(sx+w*0.42,baseY-h);ctx.stroke();
+    ctx.beginPath();ctx.arc(sx+w*0.48,baseY-h,w*0.10,0,Math.PI*2);ctx.fillStyle=C.yellow;ctx.fill();
+    ctx.strokeStyle=C.ink;ctx.lineWidth=Math.max(1,12*u);ctx.stroke();
+  }
+  ctx.restore();
 }
 function drawRoadSprite(type,sx,baseY,sc,roadHalfW){
   const u=sc*W/2; // pixels per world unit
@@ -1593,7 +1655,7 @@ function drawDriveCar(px,steer,curve){
   carScr={x:cx,y:baseY-bh,s:s};
   ctx.save();
   ctx.translate(cx,baseY);
-  ctx.rotate(steer*0.045+clamp(curve,-6,6)*0.002);
+  ctx.rotate(steer*0.085+clamp(curve,-6,6)*0.0045);
   // boost flames
   if(boostT>0){
     const fl=(26+Math.random()*22)*s;
