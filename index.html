@@ -844,7 +844,7 @@ function physParams(){
 }
 let PH=null;
 let latX=0,psi=0,velAng=0,yawCur=0,wasDrift=false,deltaA=0,sliding=false,physPower=0;
-let carX=0,carZ=0,carH=0,vF=0,vL=0,refI=0,driftOn=false,driftTime=0,boostCd=0;
+let carX=0,carZ=0,carH=0,vF=0,vL=0,refI=0,driftOn=false,driftTime=0,boostCd=0,boostKick=0;
 let CTRx=[0],CTRz=[0],CTRhh=[0];
 function ensureCTR(n){
   while(CTRx.length<=n){
@@ -905,7 +905,7 @@ function physStep(h){
   const boosting=boostT>0&&!coasting;
   let F=0;physPower=0;
   if(!coasting&&!(keys.brake||brakeIn)){
-    const Feng=Math.min(PH.power*(boosting?1.5:1)/Math.max(vms,3),mu*m*GRAV*0.55*(boosting?1.15:1));
+    const Feng=Math.min(PH.power*(boosting?2.4:1)/Math.max(vms,3),mu*m*GRAV*0.55*(boosting?1.35:1));
     F+=Feng;physPower=Feng*vms;
   }else if(coasting){
     F-=Math.min(mu*m*GRAV*0.5,m*4.2)*(vms>0.05?1:0);
@@ -937,15 +937,18 @@ function physStep(h){
   const slip=Math.atan2(vL,Math.max(Math.abs(vF),0.1));
   let grip=offroad?PH.gripOff:PH.gripOn;
   grip*=clamp(1-Math.max(0,Math.abs(slipPrev)-(PH.slipSat-0.08))*1.6,0.45,1);
-  if(driftOn)grip*=0.38;
+  if(driftOn)grip*=0.35;
   const vL0=vL;
   vL*=Math.exp(-grip*h);
   if(vF>0)vF=Math.sqrt(Math.max(0,vF*vF-(vL0*vL0-vL*vL)*0.5));
   sliding=Math.abs(slip)>0.16&&spd>7;
-  if(Math.abs(slip)>0.25)driftTime+=h;else if(Math.abs(slip)<0.10)driftTime=Math.max(0,driftTime-h*2);
+  if(Math.abs(slip)>0.21)driftTime+=h;else if(Math.abs(slip)<0.10)driftTime=Math.max(0,driftTime-h*2);
   boostCd=Math.max(0,boostCd-h);
-  if(wasDrift&&Math.abs(slip)<0.07&&vF>10&&boostCd<=0){boostT=Math.max(boostT,clamp(0.3+driftTime*0.5,0.3,1.2));boostCd=2.5;driftTime=0;}
-  wasDrift=Math.abs(slip)>0.25;
+  if(Math.abs(slip)>0.21)wasDrift=true;
+  else if(wasDrift&&Math.abs(slip)<0.09){
+    if(vF>10&&boostCd<=0){boostT=Math.max(boostT,clamp(0.3+driftTime*0.5,0.3,1.2));vF+=3.5;boostKick=Math.max(boostKick,0.85);SFX.boost();boostCd=2.5;driftTime=0;}
+    wasDrift=false;
+  }
   const fx=-Math.sin(carH),fz=-Math.cos(carH),rx=Math.cos(carH),rz=-Math.sin(carH);
   carX+=(fx*vF+rx*vL)*h;
   carZ+=(fz*vF+rz*vL)*h;
@@ -1303,7 +1306,7 @@ function startRun(){
   texts.length=0;puffs.length=0;dust.length=0;confetti.length=0;bursts.length=0;skids.length=0;
   crossedRanks=new Set();
   buildCourse();
-  CTRx=[0];CTRz=[0];CTRhh=[0];carX=0;carZ=0;carH=0;vF=0;vL=0;refI=0;driftOn=false;driftTime=0;boostCd=0;
+  CTRx=[0];CTRz=[0];CTRhh=[0];carX=0;carZ=0;carH=0;vF=0;vL=0;refI=0;driftOn=false;driftTime=0;boostCd=0;boostKick=0;
   bestAtStart=best;recordPassed=false;nextMile=500;
   lastDistShown=-1;lastSpeedShown=-1;lastFuelBucket="";
   cd=3.4;lastCd=4;paused=false;
@@ -1407,7 +1410,7 @@ function resolveSprites(pSeg){
     const dx=Math.abs(playerX-sp.offset);
     if(sp.type==="panel"){
       if(dx<0.52){sp.done=true;chainN++;chainT=2.6;stats.panels++;stats.maxChain=Math.max(stats.maxChain,chainN);
-        boostT=Math.max(boostT,1.5*(0.7+TS.bump*0.6));carPulse=1;SFX.boost();
+        boostT=Math.max(boostT,1.5*(0.7+TS.bump*0.6));vF+=Math.min(6.5,4.2+chainN*0.6);boostKick=1;carPulse=1;SFX.boost();
         addText(chainN>1?"ダッシュ×"+chainN+"!":"ダッシュ!",C.orange,chainN>1?30:24,-30);}
     }else if(sp.type==="fuel"){
       if(dx<0.42){sp.done=true;fuel=Math.min(100,fuel+16);stats.cans++;SFX.good();addText("燃料 +16",C.green,22,-30);}
@@ -1463,6 +1466,7 @@ function stepFx(dt){
   tapPulse=Math.max(0,tapPulse-dt*3.2);carPulse=Math.max(0,carPulse-dt*2.6);
   comboPop=Math.max(0,comboPop-dt*3);missTilt*=Math.pow(0.0018,dt);
   shake*=Math.pow(0.0009,dt);if(shake<0.05)shake=0;
+  boostKick=Math.max(0,boostKick-dt*2.0);
   landSquash=Math.max(0,landSquash-dt*5);
   warnT=Math.max(0,warnT-dt);
   for(let i=texts.length-1;i>=0;i--){const p=texts[i];p.y-=44*dt;p.life-=dt;p.x+=jit(i*3.1,0.6);if(p.life<=0)texts.splice(i,1);}
@@ -1696,6 +1700,14 @@ function drawDriveWheel(cx,cy,r){
   ctx.restore();
 }
 function drawParticles(){
+  if(boostT>0&&state==="running"){
+    const al=clamp(boostT,0,1)*0.5,ccx=W/2,ccy=H*0.52;
+    ctx.strokeStyle="rgba(253,248,236,"+al+")";ctx.lineWidth=3;ctx.lineCap="round";
+    for(let i=0;i<10;i++){
+      const ang=(i/10)*Math.PI*2+((i*97)%60)*0.01,rr0=Math.min(W,H)*0.37,rr1=rr0+26+((i*47+((performance.now()*0.06)|0))%44);
+      ctx.beginPath();ctx.moveTo(ccx+Math.cos(ang)*rr0,ccy+Math.sin(ang)*rr0);ctx.lineTo(ccx+Math.cos(ang)*rr1,ccy+Math.sin(ang)*rr1);ctx.stroke();
+    }
+  }
   for(const p of puffs){ctx.globalAlpha=clamp(p.life/p.max,0,1)*0.8;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle="#fdf8ec";ctx.fill();}
   ctx.globalAlpha=1;
   for(const p of dust){ctx.globalAlpha=clamp(p.life/p.max,0,1)*0.7;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle="#c9b18a";ctx.fill();}
@@ -2423,7 +2435,8 @@ function createO3D(){
     const fx=-Math.sin(camHeading),fz=-Math.cos(camHeading);
     const bp=clAt(posCm-940);
     const camLat=lat*0.55;
-    const cxp=cp.x+ch*camLat-fx*9.4, czp=cp.z-sh*camLat-fz*9.4;
+    const camDist=9.4+boostKick*1.1;
+    const cxp=cp.x+ch*camLat-fx*camDist, czp=cp.z-sh*camLat-fz*camDist;
     camera.position.set(
       cxp+(Math.random()-0.5)*shake*0.012,
       Math.max(bp.y,cp.y)+3.55+bob*0.4+(Math.random()-0.5)*shake*0.012,
@@ -2431,7 +2444,7 @@ function createO3D(){
     camera.lookAt(wx+fx*9,cp.y+1.15,wz+fz*9);
     const segNow=segments[baseIdx]||{curve:0};
     camera.rotateZ(clamp(segNow.curve,-6.5,6.5)*0.0032*(0.35+0.65*sf));
-    const fov=60+sf*13;
+    const fov=60+sf*13+boostKick*9;
     if(Math.abs(fov-lastFov)>0.05){camera.fov=fov;lastFov=fov;camera.updateProjectionMatrix();}
     // resize
     const cw=glcv.clientWidth,chh=glcv.clientHeight;
