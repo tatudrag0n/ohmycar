@@ -814,6 +814,82 @@ function tireStats(shape,s){
     accel:clamp(0.74+(1-size)*0.5+spike*0.32,0.74,1.56),
     fuelM:clamp((1.38-round*0.66-(m.flatFrac||0)*0.06)*(m.meanR*s>1?1+0.35*(Math.min(m.meanR*s,2)-1):1),0.72,1.9)};
 }
+/* ================= physics (v5: force-based model) =================
+   Longitudinal: engine power (traction-capped) vs drag ½ρCdA·v², rolling
+   resistance Crr·m·g and grade m·g·sinθ — top speed emerges from the balance.
+   Lateral: bicycle-lite heading model clipped by the friction circle
+   (longitudinal + lateral accel share μg); demand past the limit = slide
+   (drift + scrub decel + dust), with grip-recovery hysteresis.
+   All tyre parameters are derived from the drawn shape's geometry. */
+const GRAV=9.81,RHO=1.225,HALF_ROAD=3.65,KAPPA_K=0.0014,GRADE_SCALE=5;
+function physParams(){
+  const m=tire.meta,rs=m.meanR*tire.s;
+  const R=clamp(0.24+rs*0.30,0.26,0.78);
+  const tread=clamp((m.corners||0)/16,0,1);
+  const mu=(0.92+TS.spike*0.55+tread*0.28)*(1-TS.rough*0.06);
+  const crr=clamp(0.011+(1-TS.round)*0.045+TS.spike*0.008,0.010,0.058);
+  return{R,m:720+900*R*R,mu,
+    muOff:mu*0.55+TS.rough*0.12+(rs>1?0.06:0),
+    crr,crrOff:crr*(rs>1.05?2.2:3.4),
+    cdA:0.60+TS.size*0.18+(rs-0.35)*0.05,
+    power:58000,wheelbase:2.4,tau:0.07+TS.size*0.09};
+}
+let PH=null;
+let latX=0,psi=0,deltaA=0,sliding=false,physPower=0;
+function physStep(h){
+  const vms=v/3.6,m=PH.m;
+  const idx=posU/SEG,i0=Math.floor(idx),fr=idx-i0;
+  const s0=segments[i0]||{curve:0},s1=segments[i0+1]||s0;
+  const curveNow=s0.curve+(s1.curve-s0.curve)*fr;
+  const kappaRoad=curveNow*KAPPA_K;
+  const grade=(courseYAt(posU+300)-courseYAt(posU-300))/600*GRADE_SCALE;
+  offroad=Math.abs(playerX)>1;
+  const mu=offroad?PH.muOff:PH.mu;
+  const crr=offroad?PH.crrOff:PH.crr;
+  let steer=0;
+  if(keys.left)steer-=1;
+  if(keys.right)steer+=1;
+  steer=clamp(steer+steerIn,-1,1);
+  steerVis+=(steer-steerVis)*Math.min(1,h*10);
+  const dTarget=steer*Math.min(0.55,Math.atan(10.5/Math.max(vms*vms,4)*PH.wheelbase));
+  deltaA+=(dTarget-deltaA)*Math.min(1,h/PH.tau);
+  const boosting=boostT>0&&!coasting;
+  let F=0;physPower=0;
+  if(!coasting&&!(keys.brake||brakeIn)){
+    const Feng=Math.min(PH.power*(boosting?1.5:1)/Math.max(vms,3),mu*m*GRAV*0.55*(boosting?1.15:1));
+    F+=Feng;physPower=Feng*vms;
+  }else if(coasting){
+    F-=Math.min(mu*m*GRAV*0.5,m*4.2)*(vms>0.05?1:0);
+  }
+  if(keys.brake||brakeIn)F-=Math.min(mu*m*GRAV*0.85,m*7.5)*(vms>0.05?1:0);
+  F-=0.5*RHO*PH.cdA*vms*Math.abs(vms);
+  F-=crr*m*GRAV*(vms>0.02?1:0);
+  F-=m*GRAV*grade;
+  const aLong=F/m;
+  const aLatMax=Math.sqrt(Math.max(0.4,(mu*GRAV)*(mu*GRAV)-aLong*aLong));
+  const kMax=aLatMax/Math.max(vms*vms,1.2);
+  const kDem=Math.tan(deltaA)/PH.wheelbase;
+  const kCar=clamp(kDem,-kMax,kMax);
+  const over=Math.abs(kDem)-kMax;
+  if(over>0.0005)sliding=true;else if(Math.abs(kDem)<kMax*0.88)sliding=false;
+  if(sliding&&over>0)F-=Math.min(1,over/Math.max(kMax,1e-4))*mu*m*GRAV*0.38;
+  let nv=vms+F/m*h;
+  if(nv<0)nv=0;
+  v=nv*3.6;
+  psi=clamp(psi+nv*(kCar-kappaRoad)*h,-0.65,0.65);
+  latX=clamp(latX+Math.sin(psi)*nv*h,-HALF_ROAD*1.45,HALF_ROAD*1.45);
+  playerX=latX/HALF_ROAD;
+  posU+=nv*100*h;dist=posU/100;
+  wheelRot=(wheelRot+nv/PH.R*h*180/Math.PI)%360;needleDeg=wheelRot;
+  boostT=Math.max(0,boostT-h);
+  chainT=Math.max(0,chainT-h);if(chainT<=0)chainN=0;
+  crashCd=Math.max(0,crashCd-h);
+  if(!coasting)fuel-=(0.22+physPower/58000*1.30*(boosting?1.1:1))*TS.fuelM*(offroad?1.25:1)*h;
+  if(sliding&&nv>6){
+    if(Math.random()<h*26)spawnDust();
+    if(Math.random()<h*2.5)SFX.rumble();
+  }else if(offroad&&nv>4&&Math.random()<h*20)spawnDust();
+}
 function abilityName(ts,meanR,sz){
   if(ts.spike>=0.42)return "グリップ＆クイックハンドル";
   if(meanR*sz>=1.3)return "オフロード耐性";
@@ -847,6 +923,7 @@ let tire;
   }
 })();
 let TS=tireStats(tire,tire.s);
+PH=physParams();
 const wheelR=()=>26*tire.s;
 const WHEEL_OFFSET=60;
 const supportAvg=(shape,rotDeg)=>Math.max(0.22,(supportAt(shape.pts,rotDeg)+supportAt(shape.pts,rotDeg+WHEEL_OFFSET))/2);
@@ -1144,6 +1221,7 @@ function courseYAt(u){
 /* ================= flow ================= */
 function startRun(){
   dist=0;v=0;fuel=100;posU=0;playerX=0;steerIn=0;brakeIn=false;steerVis=0;boostT=0;chainN=0;chainT=0;offroad=false;
+  latX=0;psi=0;deltaA=0;sliding=false;PH=physParams();
   wheelRot=0;crashCd=0;lastSegIdx=-1;overT=0;coasting=false;coastT=0;overDelay=0;
   combo=0;fever=false;feverBlend=0;tapPulse=0;carPulse=0;shake=0;warnT=0;landSquash=0;
   stats={maxV:0,maxChain:0,panels:0,cans:0,dodged:0,crashes:0};
@@ -1260,7 +1338,8 @@ function resolveSprites(pSeg){
     }else{
       const w=sp.type==="rock"?0.34:(sp.type==="cone"?0.24:0.40);
       if(dx<w+0.15&&crashCd<=0){sp.done=true;crashCd=0.9;stats.crashes++;
-        v*=sp.type==="cone"?0.55:0.38;fuel=Math.max(0,fuel-3);shake=Math.min(14,shake+9);carPulse=1;
+        const kk=sp.type==="cone"?0.30:(sp.type==="hole"?(TS.bridge>=0.55?0.15:0.45):(TS.spike>=0.42?0.16:0.52));
+        v*=clamp(1-kk*(900/PH.m),0.3,0.95);fuel=Math.max(0,fuel-3);shake=Math.min(14,shake+9);carPulse=1;
         SFX.crash();noiseHit(0.2,0.3,700);
         addText(sp.type==="rock"?"ガタン!!":(sp.type==="cone"?"コツン!":"ドスン!"),C.red,26,-34);
         for(let i=0;i<10;i++)bursts.push({x:carScr.x,y:carScr.y-20,vx:(Math.random()-0.5)*260,vy:-Math.random()*220,life:0.5,max:0.5,r:3+Math.random()*4,c:sp.type==="cone"?C.orange:C.inkSoft});
@@ -1288,50 +1367,19 @@ function updateRun(dt,frozen){
   const pSeg=Math.floor(posU/SEG);
   const seg=segments[pSeg]||{curve:0,y:0,sprites:[]};
   if(!frozen){
-    const speedPct=v/Math.max(1,TS.vmax);
+    let rem=dt;const HSTEP=1/120;
+    while(rem>1e-6){const h=Math.min(HSTEP,rem);physStep(h);rem-=h;}
+    const npSeg=Math.floor(posU/SEG);
+    if(npSeg!==pSeg){finalizeSegment(pSeg);lastSegIdx=npSeg;}
+    resolveSprites(npSeg);
+    checkRankCross();
+    ensureCourse(2400);
+    stats.maxV=Math.max(stats.maxV,v);
+    if(dist>=nextMile){if(nextMile>=500)showToast(fmt(nextMile)+"m!");nextMile+=500;}
     if(coasting){
-      v=Math.max(0,v-55*dt);
-      posU+=v/3.6*100*dt;dist=posU/100;wheelRot=(wheelRot+v*dt*2.4)%360;needleDeg=wheelRot;
-      if(v<=2.5){overT+=dt;if(overT>0.7){finishRun();return;}}
-    }else{
-      const grip=0.72+TS.spike*0.55;
-      const steerRate=1.5*(0.38+0.62*speedPct)*(0.8+TS.spike*0.45);
-      let steer=0;
-      if(keys.left)steer-=1;
-      if(keys.right)steer+=1;
-      steer+=steerIn;
-      steer=clamp(steer,-1,1);
-      steerVis+=(steer-steerVis)*Math.min(1,dt*10);
-      playerX+=steer*steerRate*dt;
-      playerX-=seg.curve*speedPct*speedPct*dt*0.34/grip;
-      playerX=clamp(playerX,-1.45,1.45);
-      const boosting=boostT>0;
-      const vmaxEff=TS.vmax*(boosting?1.27:1);
-      if(keys.brake||brakeIn){v=Math.max(0,v-95*dt);}
-      else if(v<vmaxEff){v=Math.min(vmaxEff,v+TS.accel*(boosting?30:17)*dt*(1-v/vmaxEff*0.55));}
-      else{v=Math.max(vmaxEff,v-45*dt);}
-      offroad=Math.abs(playerX)>1;
-      if(offroad){
-        const resist=1-clamp((tire.meta.meanR*tire.s-1)*0.45,0,0.4);
-        v=Math.max(0,v-v*1.15*resist*dt);
-        if(Math.random()<dt*20)spawnDust();
-        if(Math.random()<dt*3)SFX.rumble();
-      }
-      boostT=Math.max(0,boostT-dt);
-      chainT=Math.max(0,chainT-dt);if(chainT<=0)chainN=0;
-      crashCd=Math.max(0,crashCd-dt);
-      posU+=v/3.6*100*dt;dist=posU/100;
-      wheelRot=(wheelRot+v*dt*2.4)%360;needleDeg=wheelRot;
-      fuel-=(0.85+v*0.011)*TS.fuelM*(boosting?1.12:1)*(1+Math.min(0.6,dist/5000))*dt;
-      const npSeg=Math.floor(posU/SEG);
-      if(npSeg!==pSeg){finalizeSegment(pSeg);lastSegIdx=npSeg;}
-      resolveSprites(npSeg);
-      checkRankCross();
-      ensureCourse(2400);
-      stats.maxV=Math.max(stats.maxV,v);
-      if(dist>=nextMile){if(nextMile>=500)showToast(fmt(nextMile)+"m!");nextMile+=500;}
-      if(fuel<=0){fuel=0;enterCoast();}
-    }
+      if(v<2.5){overT+=dt;if(overT>0.7){finishRun();return;}}
+      else overT=0;
+    }else if(fuel<=0){fuel=0;enterCoast();}
   }
   updateHUD(seg);
 }
@@ -1381,7 +1429,7 @@ function updateHUD(seg){
   const ze=$("zoneVal");
   if(ze){
     const s2=seg||segments[Math.floor(posU/SEG)]||{curve:0};
-    ze.textContent=boostT>0?"🚀 ダッシュ中":(offroad?"オフロード":(s2.curve>1.2?"右カーブ":(s2.curve<-1.2?"左カーブ":"直線")));
+    ze.textContent=boostT>0?"🚀 ダッシュ中":(sliding?"💨 スライド中!":(offroad?"オフロード":(s2.curve>1.2?"右カーブ":(s2.curve<-1.2?"左カーブ":"直線"))));
   }
 }
 /* ================= world rendering (pseudo-3D) ================= */
@@ -1538,7 +1586,9 @@ function rr(x,y,w,h,r){
 function drawDriveCar(px,steer,curve){
   const s=clamp(H/620,0.62,1.25);
   const cx=W/2+px*W*0.26+jit(7,shake*0.7);
-  const baseY=H*0.965+jit(9,shake*0.7)+(offroad?jit(3,2.4):0);
+  const supNow=(state==="running"||state==="countdown")?supportAt(tire.pts,wheelRot+180):tire.meta.meanR;
+  const bouncePx=clamp((supNow-tire.meta.meanR)*PH.R*46,-6,6)*clamp(v/29,0,1);
+  const baseY=H*0.965+jit(9,shake*0.7)+(offroad?jit(3,2.4):0)+bouncePx;
   const bw=196*s,bh=104*s;
   carScr={x:cx,y:baseY-bh,s:s};
   ctx.save();
