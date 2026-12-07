@@ -1461,7 +1461,7 @@ function resolveSprites(pSeg){
     }else if(sp.type==="ramp"){
       if(dx<0.55&&grounded){sp.done=true;airV=lastRoadVel+10.5;grounded=false;jumpCd=0.3;stats.jumps++;addText("ジャンプ台!",C.blue,26,-30);SFX.ramp();}
     }else{
-      const w=sp.type==="rock"?0.34:(sp.type==="cone"?0.24:0.40);
+      const w=sp.type==="rock"?0.10:(sp.type==="cone"?0.05:0.16); // 見た目の半幅（岩0.58m/コーン0.31m/穴0.95m→単位換算）。+0.15は車体の半幅
       if(dx<w+0.15&&crashCd<=0&&airY<=0.55){sp.done=true;crashCd=0.9;stats.crashes++;
         const kk=sp.type==="cone"?0.30:(sp.type==="hole"?(TS.bridge>=0.55?0.15:0.45):(TS.spike>=0.42?0.16:0.52));
         vF*=clamp(1-kk*(900/PH.m),0.35,0.9);vL*=0.4;boostT=0;chainN=0;chainT=0;driftOn=false;driftTime=0;wasDrift=false;fuel=Math.max(0,fuel-3);shake=Math.min(14,shake+9);carPulse=1;
@@ -1480,7 +1480,7 @@ function finalizeSegment(idx){
     if(sp.type==="rock"||sp.type==="cone"||sp.type==="hole"){
       const dx=Math.abs(playerX-sp.offset);
       stats.dodged++;
-      if(dx<0.68){vF=Math.min(vF+0.85,TS.vmax*1.06/3.6);SFX.hop();addText("ニアミス!",C.blue,20,-26);}
+      if(dx<0.42){vF=Math.min(vF+0.85,TS.vmax*1.06/3.6);SFX.hop();addText("ニアミス!",C.blue,20,-26);}
     }
   }
 }
