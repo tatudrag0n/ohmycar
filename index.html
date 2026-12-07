@@ -534,7 +534,7 @@ input[type=range]::-moz-range-thumb{width:19px;height:19px;border-radius:50%;bac
 <section id="editor" class="overlay hidden" data-ui>
   <div class="card">
     <h2>✏️ <span class="u">タイヤこうぼう</span> <small style="font-size:.5em;color:var(--magenta)">完全自由版</small></h2>
-    <p class="ed-lead">キャンバスの<b>どこでも、好きな形をひと筆</b>でどうぞ。線は自動で閉じて、<b>中心（軸）はドラッグで好きな位置に動かせる</b>（ボタンで自動にも戻せる）。中心をずらすと偏心ホイールになって、跳ね方が変わる。<br>形そのものが性能になる：まるい＝燃費、トゲ＝岩砕き、広い面＝穴渡り。大きさとなめらかさはスライダーで調整。<b>後輪の角度</b>も調整できる：マイナス＝前輪と逆向き（小回り・曲がりやすい）、プラス＝前輪と同じ向き（安定・曲がりにくい）。</p>
+    <p class="ed-lead">キャンバスの<b>どこでも、好きな形をひと筆</b>でどうぞ。線は自動で閉じて、<b>中心（軸）はドラッグで好きな位置に動かせる</b>（ボタンで自動にも戻せる）。中心をずらすと偏心ホイールになって、跳ね方が変わる。<br>形そのものが性能になる：まるい＝燃費、トゲ＝岩砕き、広い面＝穴渡り。大きさとなめらかさはスライダーで調整。<b>後輪の位相差</b>も調整できる：前輪と後輪でタイヤの形の向き（回転の位相）をずらす。イビツな形ほど、ずらすと車体の跳ね方が変わる。</p>
     <div class="ed-grid">
       <div class="ed-left">
         <canvas id="tireCv"></canvas>
@@ -542,7 +542,7 @@ input[type=range]::-moz-range-thumb{width:19px;height:19px;border-radius:50%;bac
         <div class="ed-sliders">
           <div class="sl-row"><label for="sizeRange">大きさ</label><input type="range" id="sizeRange" min="0.5" max="5" step="0.01" value="1"><span class="sl-val" id="sizeVal">×1.00</span></div>
           <div class="sl-row"><label for="smoothRange">なめらかさ</label><input type="range" id="smoothRange" min="0" max="0.6" step="0.01" value="0.12"><span class="sl-val" id="smoothVal">12%</span></div>
-          <div class="sl-row"><label for="rearRange">後輪の角度</label><input type="range" id="rearRange" min="-24" max="24" step="1" value="0"><span class="sl-val" id="rearVal">0°</span></div>
+          <div class="sl-row"><label for="phaseRange">後輪の位相差</label><input type="range" id="phaseRange" min="0" max="360" step="1" value="60"><span class="sl-val" id="phaseVal">60°</span></div>
         </div>
         <div class="ed-tools">
           <button id="undoBtn" class="btn ghost small">↩ ひとつ戻す</button>
@@ -939,11 +939,7 @@ function physStep(h){
   const braking=keys.brake||brakeIn;
   if(!driftOn&&braking&&grounded&&Math.abs(steer)>0.4&&vF>11){driftOn=true;addText("ドリフト！","#ff9f43",30,-30);}
   if(driftOn&&((!braking&&Math.abs(slipPrev)<0.10)||vF<6))driftOn=false;
-  // rear steer: rearDeg is the rear wheels' angle (deg at full lock) vs the front max ~24 deg.
-  // negative = opposite phase (tighter turn), positive = same phase (steadier). Kinematic
-  // bicycle model: yaw rate ~ (front angle - rear angle), so the factor is (1 - rearDeg/24).
-  const rearYawK=clamp(1-(tire.rearDeg||0)/24,0.15,2);
-  const yawCmd=steer*(2.3-1.5*clamp(spd/47,0,1))*PH.yawK*(driftOn?1.35:1)*(grounded?1:0)*rearYawK;
+  const yawCmd=steer*(2.3-1.5*clamp(spd/47,0,1))*PH.yawK*(driftOn?1.35:1)*(grounded?1:0);
   yawCur+=(yawCmd-yawCur)*Math.min(1,h/0.08);
   const dH=-yawCur*h;
   carH+=dH;
@@ -1031,17 +1027,18 @@ let tire;
   const s=LS.get("rk_tire_free",null);
   if(s&&Array.isArray(s.pts)&&s.pts.length===TN&&s.pts.every(p=>Array.isArray(p)&&p.length===2&&isFinite(p[0])&&isFinite(p[1]))){
     const meta=computeMeta(s.pts);
-    tire={pts:s.pts,meta,s:clamp(+s.s||1,0.5,5),smooth:clamp(+s.smooth||0.12,0,0.6),label:String(s.label||"カスタムタイヤ"),rearDeg:clamp(+s.rearDeg||0,-24,24)};
+    tire={pts:s.pts,meta,s:clamp(+s.s||1,0.5,5),smooth:clamp(+s.smooth||0.12,0,0.6),label:String(s.label||"カスタムタイヤ"),phaseDeg:s.phaseDeg==null?60:clamp(+s.phaseDeg||0,0,360)};
   }else{
     const sh=buildShape(circleRaw(0,0,100,96),0.12);
-    tire={pts:sh.pts,meta:sh.meta,s:1,smooth:0.12,label:"まるタイヤ",rearDeg:0};
+    tire={pts:sh.pts,meta:sh.meta,s:1,smooth:0.12,label:"まるタイヤ",phaseDeg:60};
   }
 })();
 let TS=tireStats(tire,tire.s);
 PH=physParams();
 const wheelR=()=>26*tire.s;
-const WHEEL_OFFSET=60;
-const supportAvg=(shape,rotDeg)=>Math.max(0.22,(supportAt(shape.pts,rotDeg)+supportAt(shape.pts,rotDeg+WHEEL_OFFSET))/2);
+// front/rear contact average: the rear axle samples the shape at rotDeg + phaseDeg,
+// where phaseDeg is the user-adjustable rear-wheel phase offset (default 60 deg).
+const supportAvg=(shape,rotDeg)=>Math.max(0.22,(supportAt(shape.pts,rotDeg)+supportAt(shape.pts,rotDeg+(tire&&tire.phaseDeg!=null?tire.phaseDeg:60)))/2);
 const shapeRot=()=>needleDeg-tire.meta.valveAng0;
 const grade=v=>v>=0.8?"S":v>=0.6?"A":v>=0.4?"B":"C";
 function tireSVG(shape,s,size){
@@ -1799,7 +1796,7 @@ function render(){
 /* ================= tire editor (fully freeform) ================= */
 const tireCv=$("tireCv"),ectx=tireCv.getContext("2d");
 const previewCv=$("previewCv"),pctx=previewCv.getContext("2d");
-let edRaw=[],editShape=null,editS=1,editSmooth=0.12,editLabel="カスタムタイヤ",editRearDeg=0;
+let edRaw=[],editShape=null,editS=1,editSmooth=0.12,editLabel="カスタムタイヤ",editPhaseDeg=60;
 let edHistory=[],edDirty=true,es=300,edpr=1,pw=300,ph=96;
 let drawing=false,pencilT=0,hasDrawn=false,applyDrawnSize=false;
 let editCenter=null,draggingCenter=false;
@@ -1815,16 +1812,16 @@ function sizeEditor(){
   previewCv.width=Math.round(pw*edpr);previewCv.height=Math.round(ph*edpr);
   pctx.setTransform(edpr,0,0,edpr,0,0);pctx.lineJoin="round";pctx.lineCap="round";
 }
-function edSnapshot(){return{raw:edRaw.map(p=>[p[0],p[1]]),s:editS,smooth:editSmooth,label:editLabel,rear:editRearDeg,ctr:editCenter?[editCenter[0],editCenter[1]]:null};}
-function edRestore(sn){edRaw=sn.raw.map(p=>[p[0],p[1]]);editS=sn.s;editSmooth=sn.smooth;editLabel=sn.label;editRearDeg=clamp(+sn.rear||0,-24,24);editCenter=sn.ctr?[sn.ctr[0],sn.ctr[1]]:null;
-  $("sizeRange").value=editS;$("smoothRange").value=editSmooth;$("rearRange").value=editRearDeg;syncSliderLabels();edDirty=true;}
+function edSnapshot(){return{raw:edRaw.map(p=>[p[0],p[1]]),s:editS,smooth:editSmooth,label:editLabel,phase:editPhaseDeg,ctr:editCenter?[editCenter[0],editCenter[1]]:null};}
+function edRestore(sn){edRaw=sn.raw.map(p=>[p[0],p[1]]);editS=sn.s;editSmooth=sn.smooth;editLabel=sn.label;editPhaseDeg=sn.phase==null?60:clamp(+sn.phase||0,0,360);editCenter=sn.ctr?[sn.ctr[0],sn.ctr[1]]:null;
+  $("sizeRange").value=editS;$("smoothRange").value=editSmooth;$("phaseRange").value=editPhaseDeg;syncSliderLabels();edDirty=true;}
 function pushHistory(){edHistory.push(edSnapshot());if(edHistory.length>16)edHistory.shift();$("undoBtn").disabled=false;}
-function syncSliderLabels(){$("sizeVal").textContent="×"+(+editS).toFixed(2);$("smoothVal").textContent=Math.round(editSmooth*100)+"%";$("rearVal").textContent=(editRearDeg>0?"+":"")+editRearDeg+"°";}
+function syncSliderLabels(){$("sizeVal").textContent="×"+(+editS).toFixed(2);$("smoothVal").textContent=Math.round(editSmooth*100)+"%";$("phaseVal").textContent=editPhaseDeg+"°";}
 function openEditor(from){
   editorReturn=from;editorOpen=true;
   setOverlay("editor");sizeEditor();
-  editS=tire.s;editSmooth=tire.smooth;editLabel=tire.label;editRearDeg=clamp(+tire.rearDeg||0,-24,24);
-  $("sizeRange").value=editS;$("smoothRange").value=editSmooth;$("rearRange").value=editRearDeg;syncSliderLabels();
+  editS=tire.s;editSmooth=tire.smooth;editLabel=tire.label;editPhaseDeg=tire.phaseDeg==null?60:clamp(+tire.phaseDeg||0,0,360);
+  $("sizeRange").value=editS;$("smoothRange").value=editSmooth;$("phaseRange").value=editPhaseDeg;syncSliderLabels();
   const R=es*0.36,c=es/2;
   edRaw=tire.pts.map(p=>[c+p[0]*R,c+p[1]*R]);
   editCenter=[c,c];editShape=buildShape(edRaw,editSmooth,editCenter);
@@ -1834,7 +1831,7 @@ function openEditor(from){
 }
 function closeEditor(save,run){
   if(save&&editShape){
-    tire={pts:editShape.pts,meta:editShape.meta,s:editS,smooth:editSmooth,label:editLabel,rearDeg:editRearDeg};
+    tire={pts:editShape.pts,meta:editShape.meta,s:editS,smooth:editSmooth,label:editLabel,phaseDeg:editPhaseDeg};
     LS.set("rk_tire_free",tire);TS=tireStats(tire,tire.s);
     updateTitleTire();SFX.save();
   }
@@ -1873,7 +1870,7 @@ tireCv.addEventListener("pointerleave",ev=>{if(drawing&&ev.buttons===0)edEnd();}
 $("ctrAutoBtn").addEventListener("click",()=>{if(!editCenter)return;pushHistory();editCenter=null;edDirty=true;SFX.click();});
 $("sizeRange").addEventListener("input",e=>{editS=+e.target.value;syncSliderLabels();edDirty=true;});
 $("smoothRange").addEventListener("input",e=>{editSmooth=+e.target.value;syncSliderLabels();edDirty=true;});
-$("rearRange").addEventListener("input",e=>{editRearDeg=clamp(+e.target.value||0,-24,24);syncSliderLabels();edDirty=true;});
+$("phaseRange").addEventListener("input",e=>{editPhaseDeg=clamp(+e.target.value||0,0,360);syncSliderLabels();edDirty=true;});
 function updateEdStats(){
   $("ctrAutoBtn").disabled=!editCenter;
   const ok=!!editShape;
@@ -1898,7 +1895,7 @@ function updateEdStats(){
     '<span class="ro-chip">カド <b>'+m.corners+'</b></span>'+
     '<span class="ro-chip">中心 <b>'+(editCenter?"手動":"自動")+'</b> ('+Math.round(m.cx)+','+Math.round(m.cy)+')</span>'+
     '<span class="ro-chip">大きさ <b>×'+editS.toFixed(2)+'</b></span>'+
-    '<span class="ro-chip">後輪 <b>'+(editRearDeg>0?"+":"")+editRearDeg+'°</b></span>'+
+    '<span class="ro-chip">位相差 <b>'+editPhaseDeg+'°</b></span>'+
     '<span class="ro-chip">とくぎ <b>'+abilityName(st,editShape.meta.meanR,editS)+'</b></span>'+
     '<span class="ro-chip">最大速 <b>'+Math.round(st.vmax)+'</b>km/h</span>'+
     '<span class="ro-chip">トゲ <b>'+Math.round(st.spike*100)+'%</b></span>'+
@@ -2025,11 +2022,11 @@ function renderEditor(){
     pctx.beginPath();pctx.ellipse(cx,gy+2,50,4,0,0,7);pctx.fill();
     [-24,24].forEach((dx,k)=>{
       const wx=cx+dx,wy=gy-sup;
-      const a=rad(roll+(k===0?WHEEL_OFFSET:0)),ca=Math.cos(a),sa=Math.sin(a);
+      const a=rad(roll+(k===0?editPhaseDeg:0)),ca=Math.cos(a),sa=Math.sin(a);
       traceSmoothClosed(pctx,editShape.pts.map(p=>[wx+(p[0]*ca-p[1]*sa)*wr,wy+(p[0]*sa+p[1]*ca)*wr]));
       pctx.fillStyle=C.ink;pctx.fill();
       pctx.beginPath();pctx.arc(wx,wy,wr*0.26,0,7);pctx.fillStyle=C.paper2;pctx.fill();pctx.strokeStyle=C.ink;pctx.lineWidth=1.8;pctx.stroke();
-      const va=rad(roll+(k===0?WHEEL_OFFSET:0)+editShape.meta.valveAng0),vrr=wr*0.9;
+      const va=rad(roll+(k===0?editPhaseDeg:0)+editShape.meta.valveAng0),vrr=wr*0.9;
       pctx.beginPath();pctx.arc(wx+Math.cos(va)*vrr,wy+Math.sin(va)*vrr,2.6,0,7);pctx.fillStyle=C.yellow;pctx.fill();
     });
     const plankY=axleY-12;
@@ -2515,8 +2512,8 @@ function createO3D(){
     carG.rotation.x=Math.atan(gradeNow)*0.8+(grounded?0:clamp(-airV*0.014,-0.16,0.24));
     carG.rotation.z=clamp(-steerVis*0.03,-0.05,0.05);
     const spin=-wheelRot*Math.PI/180;
-    const rearSteerRad=(tire.rearDeg||0)*Math.PI/180;
-    for(const w of wheels){w.spinG.rotation.x=spin;w.steerG.rotation.y=w.front?-steerVis*0.42:-steerVis*rearSteerRad;}
+    const rearPhaseRad=(tire.phaseDeg||0)*Math.PI/180;
+    for(const w of wheels){w.spinG.rotation.x=w.front?spin:spin-rearPhaseRad;if(w.front)w.steerG.rotation.y=-steerVis*0.42;}
     blob.position.set(wx,cp.y+0.03,wz);
     blob.material.opacity=0.16*clamp(1-airY*0.16,0.3,1);blob.scale.setScalar((0.75+(PH?PH.R:0.34)*0.85)*(1+airY*0.10));
     sun.position.set(wx+28,cp.y+46,wz+14);sun.target.position.set(wx,cp.y,wz);sun.target.updateMatrixWorld();
