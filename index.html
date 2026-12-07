@@ -535,7 +535,7 @@ input[type=range]::-moz-range-thumb{width:19px;height:19px;border-radius:50%;bac
         <canvas id="tireCv"></canvas>
         <div id="edReadout"></div>
         <div class="ed-sliders">
-          <div class="sl-row"><label for="sizeRange">大きさ</label><input type="range" id="sizeRange" min="0.5" max="2" step="0.01" value="1"><span class="sl-val" id="sizeVal">×1.00</span></div>
+          <div class="sl-row"><label for="sizeRange">大きさ</label><input type="range" id="sizeRange" min="0.5" max="5" step="0.01" value="1"><span class="sl-val" id="sizeVal">×1.00</span></div>
           <div class="sl-row"><label for="smoothRange">なめらかさ</label><input type="range" id="smoothRange" min="0" max="0.6" step="0.01" value="0.12"><span class="sl-val" id="smoothVal">12%</span></div>
         </div>
         <div class="ed-tools">
@@ -804,7 +804,7 @@ function buildShape(raw,smooth){
 }
 function tireStats(shape,s){
   const m=shape.meta;
-  const size=clamp((m.meanR*s-0.35)/1.3,0,1);
+  const size=clamp((m.meanR*s-0.35)/1.3,0,2.2);
   const round=clamp(m.circ*0.45+(1-clamp(m.supVar*1.6,0,1))*0.55,0,1);
   const spike=clamp(m.spikeScore||0,0,1);
   const rough=clamp((m.rough||0)*5.5,0,1);
@@ -828,10 +828,10 @@ function tireStats(shape,s){
    (longitudinal + lateral accel share μg); demand past the limit = slide
    (drift + scrub decel + dust), with grip-recovery hysteresis.
    All tyre parameters are derived from the drawn shape's geometry. */
-const GRAV=9.81,RHO=1.225,HALF_ROAD=3.65,KAPPA_K=0.0014,GRADE_SCALE=5;
+const GRAV=9.81,RHO=1.225,HALF_ROAD=5.8,KAPPA_K=0.0014,GRADE_SCALE=5;
 function physParams(){
   const m=tire.meta,rs=m.meanR*tire.s;
-  const R=clamp(0.24+rs*0.30,0.26,0.78);
+  const R=clamp(0.24+rs*0.30,0.26,1.85);
   const tread=clamp((m.corners||0)/16,0,1);
   const mu=(0.92+TS.spike*0.55+tread*0.28)*(1-TS.rough*0.06);
   const crr=clamp(0.011+(1-TS.round)*0.045+TS.spike*0.008,0.010,0.058);
@@ -954,7 +954,7 @@ function physStep(h){
   carZ+=(fz*vF+rz*vL)*h;
   v=Math.hypot(vF,vL)*3.6;
   projectCar();
-  if(Math.abs(latX)>14){
+  if(Math.abs(latX)>22){
     carX=CTRx[refI];carZ=CTRz[refI];carH=CTRhh[refI];vL=0;vF*=0.5;driftOn=false;
     projectCar();addText("コース復帰","#4a90d9",26,0);
   }
@@ -994,7 +994,7 @@ let tire;
   const s=LS.get("rk_tire_free",null);
   if(s&&Array.isArray(s.pts)&&s.pts.length===TN&&s.pts.every(p=>Array.isArray(p)&&p.length===2&&isFinite(p[0])&&isFinite(p[1]))){
     const meta=computeMeta(s.pts);
-    tire={pts:s.pts,meta,s:clamp(+s.s||1,0.5,2),smooth:clamp(+s.smooth||0.12,0,0.6),label:String(s.label||"カスタムタイヤ")};
+    tire={pts:s.pts,meta,s:clamp(+s.s||1,0.5,5),smooth:clamp(+s.smooth||0.12,0,0.6),label:String(s.label||"カスタムタイヤ")};
   }else{
     const sh=buildShape(circleRaw(0,0,100,96),0.12);
     tire={pts:sh.pts,meta:sh.meta,s:1,smooth:0.12,label:"まるタイヤ"};
@@ -1817,7 +1817,7 @@ function updateEdStats(){
   if(applyDrawnSize){
     applyDrawnSize=false;
     // drawn size IS the tire size: bigger than the guide circle = bigger tire (x0.5-2.0)
-    editS=clamp(editShape.meta.scale/(es*0.36),0.5,2);
+    editS=clamp(editShape.meta.scale/(es*0.36),0.5,5);
     $("sizeRange").value=editS;syncSliderLabels();
   }
   const st=tireStats(editShape,editS);
@@ -2148,7 +2148,8 @@ function createO3D(){
   const cvEl=$("cv");
   const LC=h=>new THREE.Color(h).convertSRGBToLinear();
   const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});
-  renderer.setPixelRatio(Math.min(1.5,window.devicePixelRatio||1));
+  renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.outputEncoding=THREE.sRGBEncoding;
   
   const glcv=renderer.domElement;
@@ -2164,6 +2165,10 @@ function createO3D(){
   scene.fog=new THREE.Fog(LC(0xe6f2da),55,200);
   scene.add(new THREE.HemisphereLight(0xd8f0ff,0x8a7a5a,0.62));
   const sun=new THREE.DirectionalLight(0xfff1d6,0.55);sun.position.set(28,46,14);scene.add(sun);
+  sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+  sun.shadow.camera.left=-36;sun.shadow.camera.right=36;sun.shadow.camera.top=36;sun.shadow.camera.bottom=-36;
+  sun.shadow.camera.near=5;sun.shadow.camera.far=140;sun.shadow.bias=-0.0006;
+  scene.add(sun.target);
   const camera=new THREE.PerspectiveCamera(62,1,0.1,600);
 
   const M={
@@ -2185,7 +2190,7 @@ function createO3D(){
     hole:new THREE.MeshBasicMaterial({color:LC(0x241d16)}),
     fuel:new THREE.MeshLambertMaterial({color:LC(0xd94f3d)}),
     fuelRing:new THREE.MeshBasicMaterial({color:0x39b54a,transparent:true,opacity:0.85,side:THREE.DoubleSide}),
-    shadow:new THREE.MeshBasicMaterial({color:0x1d1710,transparent:true,opacity:0.26}),
+    shadow:new THREE.MeshBasicMaterial({color:0x1d1710,transparent:true,opacity:0.16}),
     cloud:new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:0.92}),
   };
   // chevron texture for boost panels (tinted per-frame via material color)
@@ -2302,16 +2307,18 @@ function createO3D(){
       return[p.x+c*lat,p.y+dy,p.z-s*lat];
     }
     function quad(i,la,lb,cc,dy){
-      const a=pt(i,la,dy),b=pt(i,lb,dy),a2=pt(i+1,la,dy),b2=pt(i+1,lb,dy);
-      pos.push(...a,...b,...a2,...b,...b2,...a2);
-      for(let k=0;k<6;k++)col.push(...cc);
+      for(const f0 of[0,0.5]){
+        const a=pt(i+f0,la,dy),b=pt(i+f0,lb,dy),a2=pt(i+f0+0.5,la,dy),b2=pt(i+f0+0.5,lb,dy);
+        pos.push(...a,...b,...a2,...b,...b2,...a2);
+        for(let k=0;k<6;k++)col.push(...cc);
+      }
     }
     for(let i=i0;i<i1;i++){
       const seg=segments[i];if(!seg)break;
       const g=seg.alt?COL.grassA:COL.grassB,a=seg.alt?COL.asphA:COL.asphB,r=seg.alt?COL.red:COL.paper;
-      quad(i,-23,-4.6,g,-0.06);quad(i,4.6,23,g,-0.06);
-      quad(i,-4.6,4.6,a,0);
-      quad(i,-4.6,-3.95,r,0.012);quad(i,3.95,4.6,r,0.012);
+      quad(i,-30,-7.3,g,-0.06);quad(i,7.3,30,g,-0.06);
+      quad(i,-7.3,7.3,a,0);
+      quad(i,-7.3,-6.35,r,0.012);quad(i,6.35,7.3,r,0.012);
       if(i%6<3)quad(i,-0.09,0.09,COL.dash,0.014);
     }
     const geo=new THREE.BufferGeometry();
@@ -2329,7 +2336,7 @@ function createO3D(){
     }
     const i0=Math.max(0,baseIdx-6),i1=baseIdx+250;
     clEnsure(i1+2);
-    worldG.add(new THREE.Mesh(ribbonGeo(i0,i1),M.asphaltA));
+    const ribbonMesh=new THREE.Mesh(ribbonGeo(i0,i1),M.asphaltA);ribbonMesh.receiveShadow=true;worldG.add(ribbonMesh);
     for(let gi=i0;gi<i1;gi++){
       const seg=segments[gi];if(!seg)break;
       const c=clAt(gi*SEG+100),ch=Math.cos(c.h),sh=Math.sin(c.h);
@@ -2338,13 +2345,13 @@ function createO3D(){
       const rh=hashN(gi*3+1);
       if(rh<0.24||gi%7===0){
         const side=gi%7===0?(gi%14===0?-1:1):(hashN(gi*3+2)<0.5?-1:1);
-        const off=side*(1.45+hashN(gi*7+5)*0.60)*4.6;
+        const off=side*(1.45+hashN(gi*7+5)*0.60)*7.3;
         const tp=hashN(gi*5+3);
         put(tp<0.62?makeTree(hashN(gi*11+7)):tp<0.86?makeSign():makeLamp(-side),off,c.y-0.04);
       }
       for(const sp of seg.sprites){
         if(sp.done)continue;
-        const lat=sp.offset*3.65;let obj=null;
+        const lat=sp.offset*HALF_ROAD;let obj=null;
         if(sp.type==="panel"){obj=mesh(GEO.panel,panelMat);put(obj,lat,c.y+0.045);}
         else if(sp.type==="hole"){obj=mesh(GEO.hole,M.hole);obj.rotation.x=-Math.PI/2;put(obj,lat,c.y+0.025);obj.rotation.y=0;obj.rotation.order="YXZ";obj.rotation.y=c.h;}
         else if(sp.type==="rock"){obj=mesh(GEO.rock,M.rock,0,0.34,0);obj.scale.y=0.75;obj.rotation.y=hashN(gi*13)*3;const g=new THREE.Group();g.add(obj);obj=g;put(obj,lat);}
@@ -2354,19 +2361,21 @@ function createO3D(){
       }
       if(gi%23===0){const cl=makeCloud(hashN(gi*17+3));const cp=clAt(gi*SEG);cl.position.set(cp.x+(hashN(gi*19)-0.5)*110,cp.y+25+hashN(gi*23)*15,cp.z+(hashN(gi*29)-0.5)*110);worldG.add(cl);}
     }
+    worldG.traverse(o=>{if(o.isMesh){o.receiveShadow=true;
+      if(o.material!==M.cloud&&o.material!==M.fuelRing&&o.material!==M.hole&&o.material!==panelMat&&!o.geometry.getAttribute("color"))o.castShadow=true;}});
   }
 
   /* ---- car ---- */
   const carG=new THREE.Group();scene.add(carG);
   const bodyHolder=new THREE.Group();carG.add(bodyHolder);
   { // placeholder body until the GLB arrives
-    const b=mesh(new THREE.BoxGeometry(1.78,0.55,4.05),M.red,0,0.66,0);bodyHolder.add(b);
-    const cab=mesh(new THREE.BoxGeometry(1.58,0.52,1.95),M.ink,0,1.16,0.18);bodyHolder.add(cab);
+    const b=mesh(new THREE.BoxGeometry(1.78,0.55,4.05),M.red,0,0.66,0);b.castShadow=true;bodyHolder.add(b);
+    const cab=mesh(new THREE.BoxGeometry(1.58,0.52,1.95),M.ink,0,1.16,0.18);cab.castShadow=true;bodyHolder.add(cab);
   }
   new THREE.GLTFLoader().load("car.glb",function(gltf){
     while(bodyHolder.children.length)bodyHolder.remove(bodyHolder.children[0]);
     const model=gltf.scene,kill=[];
-    model.traverse(o=>{if(/^(Wheel|Hub|AxleDot)/.test(o.name))kill.push(o);});
+    model.traverse(o=>{if(/^(Wheel|Hub|AxleDot)/.test(o.name))kill.push(o);if(o.isMesh)o.castShadow=true;});
     kill.forEach(o=>{if(o.parent)o.parent.remove(o);});
     bodyHolder.add(model);
   },undefined,function(e){console.error("car.glb load failed",e);});
@@ -2378,10 +2387,10 @@ function createO3D(){
     const sh=new THREE.Shape();
     tire.pts.forEach((p,i)=>{const X=p[0]/mr,Y=-p[1]/mr;if(i)sh.lineTo(X,Y);else sh.moveTo(X,Y);});
     sh.closePath();
-    const geo=new THREE.ExtrudeGeometry(sh,{depth:0.6,bevelEnabled:true,bevelThickness:0.05,bevelSize:0.045,bevelSegments:1,steps:1});
+    const geo=new THREE.ExtrudeGeometry(sh,{depth:0.6,bevelEnabled:true,bevelThickness:0.05,bevelSize:0.045,bevelSegments:2,steps:1,curveSegments:24});
     geo.translate(0,0,-0.3);
     const g=new THREE.Group();
-    g.add(new THREE.Mesh(geo,M.tire));
+    const tireMesh=new THREE.Mesh(geo,M.tire);tireMesh.castShadow=true;g.add(tireMesh);
     const hub=mesh(GEO.hub,M.hub);hub.rotation.x=Math.PI/2;g.add(hub);
     const va=(m.valveAng0||0)*Math.PI/180;
     g.add(mesh(GEO.valve,M.red,Math.cos(va)*0.78,-Math.sin(va)*0.78,0));
@@ -2390,6 +2399,8 @@ function createO3D(){
   }
   function rebuildWheels(){
     builtTire=tire;builtR=PH?PH.R:0.34;
+    bodyHolder.position.y=Math.max(0,builtR-0.5)*0.95;
+    blob.scale.setScalar(0.75+builtR*0.85);
     wheels=[];
     for(const w of carG.children.slice())if(w.userData.wheel)carG.remove(w);
     const pos=[[0.80,-1.18,1],[-0.80,-1.18,1],[0.80,1.18,0],[-0.80,1.18,0]];
@@ -2415,7 +2426,7 @@ function createO3D(){
     if(builtTire!==tire||(PH&&Math.abs(PH.R-builtR)>0.001))rebuildWheels();
     // car placement
     const cp=clAt(posCm);
-    const lat=isTitle?demoX*3.65:latX;
+    const lat=isTitle?demoX*HALF_ROAD:latX;
     const ch=Math.cos(cp.h),sh=Math.sin(cp.h);
     const wx=cp.x+ch*lat,wz=cp.z-sh*lat;
     const bob=(supportAvg(tire,shapeRot())-1)*(PH?PH.R:0.34)*0.55-landSquash*0.05;
@@ -2430,18 +2441,19 @@ function createO3D(){
     const spin=-wheelRot*Math.PI/180;
     for(const w of wheels){w.spinG.rotation.x=spin;if(w.front)w.steerG.rotation.y=-steerVis*0.42;}
     blob.position.set(wx,cp.y+0.03,wz);
+    sun.position.set(wx+28,cp.y+46,wz+14);sun.target.position.set(wx,cp.y,wz);sun.target.updateMatrixWorld();
     // camera
     const sf=isTitle?0.45:clamp(v/170,0,1);
     const fx=-Math.sin(camHeading),fz=-Math.cos(camHeading);
     const bp=clAt(posCm-940);
     const camLat=lat*0.55;
-    const camDist=9.4+boostKick*1.1;
+    const camDist=9.4+boostKick*1.1+Math.max(0,(PH?PH.R:0.34)-0.5)*1.7;
     const cxp=cp.x+ch*camLat-fx*camDist, czp=cp.z-sh*camLat-fz*camDist;
     camera.position.set(
       cxp+(Math.random()-0.5)*shake*0.012,
-      Math.max(bp.y,cp.y)+3.55+bob*0.4+(Math.random()-0.5)*shake*0.012,
+      Math.max(bp.y,cp.y)+3.55+Math.max(0,(PH?PH.R:0.34)-0.5)*0.9+bob*0.4+(Math.random()-0.5)*shake*0.012,
       czp);
-    camera.lookAt(wx+fx*9,cp.y+1.15,wz+fz*9);
+    camera.lookAt(wx+fx*9,cp.y+1.15+bodyHolder.position.y*0.6,wz+fz*9);
     const segNow=segments[baseIdx]||{curve:0};
     camera.rotateZ(clamp(segNow.curve,-6.5,6.5)*0.0032*(0.35+0.65*sf));
     const fov=60+sf*13+boostKick*9;
