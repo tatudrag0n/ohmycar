@@ -198,6 +198,7 @@ button:focus-visible,.chip:focus-visible,input:focus-visible{outline:3px dashed 
   text-shadow:4px 4px 0 var(--yellow),7px 7px 0 rgba(51,41,31,.2);
 }
 #count.pop{animation:countPop .9s ease}
+#count.go{font-size:clamp(56px,13vw,100px);top:26%}
 @keyframes countPop{0%{transform:translate(-50%,-50%) scale(2.2) rotate(8deg);opacity:0}18%{transform:translate(-50%,-50%) scale(1) rotate(-3deg);opacity:1}70%{opacity:1}100%{opacity:.85}}
 
 /* ---------- overlays ---------- */
@@ -1236,7 +1237,7 @@ let needleDeg=90;
 const hud=$("hud"),bannerEl=$("banner"),countEl=$("count"),toastEl=$("toast"),jumpBtn=$("jumpBtn");
 const distVal=$("distVal"),speedVal=$("speedVal"),fuelFill=$("fuelFill"),fuelPct=$("fuelPct");
 const ruler=$("ruler"),rulerCar=$("rulerCar");
-let bannerTimer=null,toastTimer=null;
+let bannerTimer=null,toastTimer=null,countTimer=null;
 function showBanner(text,cls,dur){
   clearTimeout(bannerTimer);
   bannerEl.textContent=text;bannerEl.className="";void bannerEl.offsetWidth;
@@ -1247,7 +1248,9 @@ function showToast(text){
   clearTimeout(toastTimer);toastEl.textContent=text;toastEl.classList.remove("hidden");
   toastTimer=setTimeout(()=>toastEl.classList.add("hidden"),1800);
 }
-function popCount(txt){countEl.textContent=txt;countEl.classList.remove("hidden","pop");void countEl.offsetWidth;countEl.classList.add("pop");}
+function popCount(txt){countEl.textContent=txt;countEl.classList.remove("hidden","pop","go");void countEl.offsetWidth;countEl.classList.add("pop");
+  clearTimeout(countTimer);
+  if(txt==="GO!"){countEl.classList.add("go");countTimer=setTimeout(()=>countEl.classList.add("hidden"),650);}}
 function setOverlay(id){["title","editor","pause","results"].forEach(k=>$(k).classList.toggle("hidden",k!==id));}
 
 /* ================= ruler ================= */
