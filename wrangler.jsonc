@@ -2,9 +2,10 @@
   // Cloudflare Workers 用の設定。
   // index.html を静的配信し、/actions はランキング用 Worker が処理する。
   "name": "ohmycar",
+  "preview_urls": false,
   "main": "worker.js",
   "compatibility_date": "2025-09-01",
-  "workers_dev": true,
+  "workers_dev": false,
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
